@@ -9,6 +9,7 @@ from server.dependencies import get_transaction_data, get_config_manager
 from market_data import get_shared_mdp
 from portfolio_logic import calculate_portfolio_summary
 from server.screener_service import run_narrative_search
+from server.gemini_models import CHAT_MODELS
 
 # --- Tool Implementations ---
 
@@ -297,20 +298,7 @@ def process_chat_message(
         }
     ]
 
-    # --- MODEL FALLBACK CHAIN ---
-    # User requested Gemini 3.0 then 2.5. We use the mapped names.
-    # Added Gemini 1.5 as permanent robust fallbacks.
-    CHAT_MODELS = [
-        "gemini-3.1-flash-lite-preview",
-        "gemini-3-flash-preview",
-        "gemini-3.1-pro-preview",
-        "gemini-2.5-flash-lite",
-        "gemini-2.5-flash",
-        "gemini-2.5-pro",
-        "gemini-2.0-flash",
-        "gemini-1.5-flash",
-        "gemini-1.5-pro",
-    ]
+    # Model fallback chain: CHAT_MODELS in server/gemini_models.py
 
     # Prepare historical messages
     contents = []

@@ -930,7 +930,7 @@ struct StockDetailView: View {
             ProgressView("Generating analysis…").frame(maxWidth: .infinity).padding(40)
         } else if let a = viewModel.analysis, a.scorecard != nil || a.summary != nil {
             VStack(alignment: .leading, spacing: 16) {
-                AIReviewSummaryCard(summary: a.summary) {
+                AIReviewSummaryCard(review: a) {
                     Task { await viewModel.loadAnalysis(force: true) }
                 }
                 
@@ -945,7 +945,8 @@ struct StockDetailView: View {
                     ForEach(topics, id: \.0) { t in
                         VStack(spacing: 8) {
                             Text(t.0).appFont(.system(size: 11, weight: .bold)).foregroundStyle(.secondary).textCase(.uppercase)
-                            Text("\(Fmt.number(t.2, fractionDigits: 0))")
+                            // One decimal: a 9.5 moat rounded to "10" is a different score.
+                            Text("\(Fmt.number(t.2, fractionDigits: 1))")
                                 .font(AppFont.system(size: 36, weight: .black).resolved(scale: fontScale))
                                 .foregroundStyle(t.4)
                             + Text("/10")
@@ -957,6 +958,10 @@ struct StockDetailView: View {
                     }
                 }
                 
+                if let earlier = viewModel.earlierReviews {
+                    AIReviewComparisonCard(current: a, history: earlier)
+                }
+
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16)], spacing: 16) {
                     ForEach(topics, id: \.0) { t in
                         VStack(alignment: .leading, spacing: 12) {
@@ -2090,7 +2095,7 @@ struct StockDetailView: View {
 /// `analysisTab`, which is already a large body (see the iPhone stack-overflow
 /// note on this screen).
 struct AIReviewSummaryCard: View {
-    let summary: String?
+    let review: StockAnalysis
     let onRegenerate: () -> Void
 
     private var badgeSize: CGFloat { isPhoneLayout ? 34 : 44 }
@@ -2117,7 +2122,9 @@ struct AIReviewSummaryCard: View {
                 regenerateButton
             }
 
-            if let summary {
+            AIReviewProvenance(review: review)
+
+            if let summary = review.summary {
                 Text(StockDetailView.md(summary))
                     .appFont(.subheadline)
                     .foregroundStyle(.secondary)

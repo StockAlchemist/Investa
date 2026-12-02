@@ -32,6 +32,7 @@ try:
     from market_data import get_shared_mdp
     from server.screener_service import get_russell2000_tickers
     from server.ai_analyzer import generate_stock_review
+    from server.gemini_models import BATCH_REVIEW_MODELS
     from financial_ratios import (
         calculate_key_ratios_timeseries,
         get_comprehensive_intrinsic_value,
@@ -190,7 +191,11 @@ def process_stock(
         # 4. Generate AI review
         try:
             review = generate_stock_review(
-                symbol, fund_data, ratios, use_search=USE_GROUNDING
+                symbol,
+                fund_data,
+                ratios,
+                use_search=USE_GROUNDING,
+                models=BATCH_REVIEW_MODELS,
             )
         except Exception as e:
             logging.error(f"Failed to generate review for {symbol}: {e}")

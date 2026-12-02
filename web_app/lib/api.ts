@@ -1543,6 +1543,14 @@ export interface StockAnalysisResponse {
     sentiment?: number;
     catalysts?: { event: string, date: string, impact: string }[];
     ai_review: string;
+    /** Gemini model ID that wrote the review (`gemini-4-neon`); null when not recorded. */
+    model?: string | null;
+    /** The model ID as a reader writes it (`Gemini 4 Neon`). */
+    model_label?: string | null;
+    /** Whether the model actually searched the web; null when not recorded. */
+    search_grounded?: boolean | null;
+    /** When the review was written, US market time (ISO 8601). */
+    generated_at?: string | null;
     optimizations?: {
         // New types (quality/value framing): add, trim, exit, monitor, tax_efficiency
         // Legacy types kept for backward-compat with old cached reviews.
@@ -1568,6 +1576,26 @@ export async function sendChatMessage(message: string, history: ChatMessage[] = 
     });
     if (error) throw new Error('Failed to send message to AI');
     return (data as unknown as { response: string }).response;
+}
+
+/** An earlier AI review of a stock, kept when a newer one replaced it. */
+export interface StockAnalysisHistoryEntry extends Pick<
+    StockAnalysisResponse,
+    'scorecard' | 'analysis' | 'summary' | 'sentiment' | 'catalysts'
+    | 'model' | 'model_label' | 'search_grounded' | 'generated_at'
+> {
+    id: number;
+    /** When it was replaced, US market time (ISO 8601). */
+    archived_at: string;
+}
+
+/** Earlier AI reviews of `symbol`, newest first. The review now shown is never among them. */
+export async function fetchStockAnalysisHistory(symbol: string): Promise<StockAnalysisHistoryEntry[]> {
+    const { data, error } = await apiClient.GET("/api/stock-analysis/{symbol}/history", {
+        params: { path: { symbol } }
+    });
+    if (error) throw new Error(`Failed to fetch earlier AI reviews for ${symbol}`);
+    return (data as unknown as { reviews?: StockAnalysisHistoryEntry[] })?.reviews ?? [];
 }
 
 export async function fetchStockAnalysis(symbol: string, force: boolean = false): Promise<StockAnalysisResponse> {

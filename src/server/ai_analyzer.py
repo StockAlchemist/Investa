@@ -3,21 +3,61 @@ import json
 import logging
 import os
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import config
 from db_utils import get_cached_screener_results
+from server import ai_review_history
 from utils_time import get_est_now, get_est_today
+from server.gemini_models import (
+    REVIEW_MODELS,
+    SEARCH_GROUNDED_MODELS,
+    is_free_tier_model_quota,
+    model_label,
+)
 
 # --- Models and Fallback Configuration ---
-# Models identified from user provided rate limits (gemini-3-flash, gemma-3, etc)
-FALLBACK_MODELS = [
-    "gemini-3.1-flash-lite-preview",
-    "gemini-3-flash-preview",
-    "gemini-3.1-pro-preview",
-    "gemini-2.5-flash-lite",
-    "gemini-2.5-flash",
-    "gemini-2.5-pro",
-    "gemini-2.0-flash",
-]
+# The chain lives in server/gemini_models.py; FALLBACK_MODELS is kept as a name
+# because portfolio_ai_analyzer imports it.
+FALLBACK_MODELS = REVIEW_MODELS
+
+# Fields that say which model wrote a review, read by the clients' badge.
+_PROVENANCE_KEYS = ("model", "search_grounded", "generated_at")
+
+
+def _cached_provenance(cached_data: dict) -> dict:
+    """Which model wrote a disk-cached review, from the cache file's own record.
+
+    Every cache file has recorded ``model_used`` and ``search_included`` at its
+    top level since the cache was introduced, so reviews written before the
+    model was stamped into the review itself can still be labelled.
+    """
+    generated = (cached_data.get("metadata") or {}).get("generated_at")
+    if not generated and cached_data.get("timestamp"):
+        generated = datetime.fromtimestamp(
+            cached_data["timestamp"], ZoneInfo("America/New_York")
+        ).isoformat()
+    return {
+        "model": cached_data.get("model_used"),
+        "search_grounded": cached_data.get("search_included"),
+        "generated_at": generated,
+    }
+
+
+def _with_provenance(review: dict, provenance: dict | None) -> dict:
+    """The review plus which model wrote it, whether it searched, and when.
+
+    A review that carries its own fields keeps them; ``provenance`` fills the
+    gaps for older ones. Nothing known leaves ``model`` as None, which the
+    clients show as "Model not recorded" rather than guessing.
+    """
+    out = dict(review)
+    for key in _PROVENANCE_KEYS:
+        if out.get(key) is None:
+            out[key] = (provenance or {}).get(key)
+    out["model_label"] = model_label(out.get("model"))
+    return out
 
 
 def generate_stock_review(
@@ -26,10 +66,14 @@ def generate_stock_review(
     ratios_data: dict,
     force_refresh: bool = False,
     use_search: bool = True,
+    models: list[str] | None = None,
 ) -> dict:
     """
     Generates a comprehensive stock review using Gemini/Gemma models.
     Includes file-based caching and a fallback chain to handle rate limits.
+
+    ``models`` overrides the fallback chain. The bulk workers pass
+    ``BATCH_REVIEW_MODELS`` so a full-universe run does not bill at Neon rates.
 
     All screener-cache reads/writes go through the global screener DB.
     """
@@ -80,12 +124,14 @@ def generate_stock_review(
     cache_path = os.path.join(cache_dir, f"{symbol.upper()}_analysis.json")
 
     stale_result = None
+    cached_provenance = None
     if os.path.exists(cache_path):
         try:
             with open(cache_path, "r") as f:
                 cached_data = json.load(f)
                 cache_time = cached_data.get("timestamp", 0)
                 stale_result = cached_data.get("analysis", {})
+                cached_provenance = _cached_provenance(cached_data)
 
                 # --- SMART CACHE INVALIDATION ---
                 # We only invalidate if force_refresh is True OR if we detect a change
@@ -140,7 +186,7 @@ def generate_stock_review(
                                 f"AI Analysis: Failed to sync disk-cache to DB for {symbol}: {e_sync}"
                             )
 
-                    return stale_result
+                    return _with_provenance(stale_result, cached_provenance)
         except Exception as e_cache:
             logging.warning(f"Failed to read cache for {symbol}: {e_cache}")
 
@@ -160,7 +206,14 @@ def generate_stock_review(
                         logging.info(
                             f"AI Cache: Found valid review in DB for {symbol}. Returning."
                         )
-                        return db_result
+                        # The DB row borrows the cache file's provenance only
+                        # when it is the same review, word for word.
+                        same_review = bool(stale_result) and stale_result.get(
+                            "summary"
+                        ) == db_result.get("summary")
+                        return _with_provenance(
+                            db_result, cached_provenance if same_review else None
+                        )
                     logging.info(
                         f"AI Cache: DB row for {symbol} lacks per-dimension narratives; regenerating to backfill."
                     )
@@ -256,16 +309,15 @@ No markdown, no commentary outside the JSON.
 
     quota_exhausted = False
 
-    for model in FALLBACK_MODELS:
+    for model in models or FALLBACK_MODELS:
         base_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
-        # We try each model according to the user's strategy:
-        # - Gemini 3: No search (to avoid 429s)
-        # - Gemini 2.5: Search enabled (as first attempt), then fallback to no-search
-        if "gemini-3" in model:
-            search_options = [False]
+        # Search grounding only where it is enabled (see SEARCH_GROUNDED_MODELS).
+        # If the grounded call fails, the same model is retried without search.
+        if use_search and model in SEARCH_GROUNDED_MODELS:
+            search_options = [True, False]
         else:
-            search_options = [True] if use_search else [False]
+            search_options = [False]
 
         for current_search_setting in search_options:
             logging.info(
@@ -278,17 +330,15 @@ No markdown, no commentary outside the JSON.
             if current_search_setting:
                 current_payload["tools"] = [{"google_search": {}}]
 
-            # FIX: gemini-2.5 models do not support tools + json_mode together.
-            # We drop json_mode and rely on the prompt's "STRICTLY as a JSON object" instruction.
-            if "gemini-2.5" in model and current_search_setting:
-                current_payload["generationConfig"].pop("response_mime_type", None)
-
             try:
                 response = requests.post(
                     f"{base_url}?key={api_key}",
                     headers={"Content-Type": "application/json"},
                     json=current_payload,
-                    timeout=60,
+                    # A grounded Neon review measured over 60 s (search plus
+                    # about 2k thinking tokens). A timed-out call is still
+                    # billed, so wait for it. The clients allow 300 s.
+                    timeout=150 if current_search_setting else 90,
                 )
 
                 # Check for rate limits or server errors
@@ -296,7 +346,9 @@ No markdown, no commentary outside the JSON.
                     logging.warning(
                         f"AI Analysis: Model '{model}' (Search: {current_search_setting}) failed (status {response.status_code}). Response: {response.text[:200]}..."
                     )
-                    if "exceeded your current quota" in response.text:
+                    if "exceeded your current quota" in response.text and not (
+                        is_free_tier_model_quota(response.text)
+                    ):
                         logging.warning(
                             f"Hard quota limit reached for {model}. Stopping fallback to prevent charges."
                         )
@@ -327,6 +379,48 @@ No markdown, no commentary outside the JSON.
                         f"JSON Parse Error for {model}: {e}. Content preview: {content_text[:100]}..."
                     )
                     continue  # Try next option or next model
+
+                # Record which model wrote this, and whether it actually
+                # searched: the tool being offered does not mean it was used.
+                grounding = data["candidates"][0].get("groundingMetadata") or {}
+                result["model"] = model
+                result["search_grounded"] = bool(grounding.get("webSearchQueries"))
+                result["generated_at"] = get_est_now().isoformat()
+
+                # Keep the review(s) this one is about to overwrite, so the
+                # clients can compare. Never allowed to cost the new review.
+                try:
+                    replaced = []
+                    if stale_result:
+                        replaced.append(
+                            _with_provenance(stale_result, cached_provenance)
+                        )
+                    row = get_cached_screener_results([symbol]).get(symbol.upper())
+                    if row and row.get("ai_summary"):
+                        db_review = reconstruct_from_db(row)
+                        same = bool(stale_result) and stale_result.get(
+                            "summary"
+                        ) == db_review.get("summary")
+                        replaced.append(
+                            _with_provenance(
+                                db_review, cached_provenance if same else None
+                            )
+                        )
+                    new_summary = (result.get("summary") or "").strip()
+                    replaced = [
+                        r
+                        for r in replaced
+                        if (r.get("summary") or "").strip() != new_summary
+                    ]
+                    if replaced:
+                        kept = ai_review_history.archive(symbol, replaced)
+                        logging.info(
+                            f"AI Analysis: kept {kept} earlier review(s) of {symbol}."
+                        )
+                except Exception as e_hist:
+                    logging.warning(
+                        f"AI Analysis: could not keep the earlier review of {symbol}: {e_hist}"
+                    )
 
                 # Save to cache
                 try:
@@ -359,7 +453,7 @@ No markdown, no commentary outside the JSON.
                 except Exception as e_save:
                     logging.warning(f"Failed to save cache for {symbol}: {e_save}")
 
-                return result
+                return _with_provenance(result, None)
 
             except Exception as e:
                 error_msg = str(e)
@@ -379,7 +473,7 @@ No markdown, no commentary outside the JSON.
     logging.error(f"AI Analysis: All models in fallback chain failed for {symbol}.")
     if stale_result:
         logging.info(f"AI Analysis: RETURNING STALE CACHE FOR {symbol} as last resort.")
-        return stale_result
+        return _with_provenance(stale_result, cached_provenance)
 
     if quota_exhausted:
         return {"error": "QUOTA_EXHAUSTED"}

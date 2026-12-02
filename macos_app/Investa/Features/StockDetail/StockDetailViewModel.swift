@@ -9,6 +9,9 @@ final class StockDetailViewModel: ObservableObject {
     @Published var intrinsic: IntrinsicValueResponse?
     @Published var earnings: [EarningsDate] = []
     @Published var analysis: StockAnalysis?
+    /// Earlier AI reviews of this stock, for the comparison card. Nil until
+    /// loaded, so a failed fetch hides the card rather than claiming "none".
+    @Published var earlierReviews: [EarlierAIReview]?
     @Published var financials: FinancialsResponse?
     /// Quarterly by default: it is the reporting cadence a holder actually
     /// follows. Only the annual statements carry the SEC-filed back history.
@@ -206,5 +209,13 @@ final class StockDetailViewModel: ObservableObject {
         } catch let error as APIError {
             errorMessage = error.errorDescription
         } catch { errorMessage = error.localizedDescription }
+        // A regenerate archives the review it replaced: re-read the list.
+        if analysis?.summary != nil { await loadEarlierReviews() }
+    }
+
+    /// Non-critical: a failure leaves the comparison card hidden and says nothing.
+    func loadEarlierReviews() async {
+        let page: EarlierAIReviews? = try? await api.get("/stock-analysis/\(symbol)/history")
+        earlierReviews = page?.reviews
     }
 }

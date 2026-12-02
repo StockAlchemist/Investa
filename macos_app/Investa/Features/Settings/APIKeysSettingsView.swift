@@ -75,7 +75,7 @@ struct APIKeysSettingsView: View {
                 VStack(spacing: 14) {
                     keyField(
                         title: "Gemini API Key",
-                        subtitle: "Powers Gemini 2.5 Flash for AI stock analysis, portfolio synthesis, and thesis generation.",
+                        subtitle: "Powers Google Gemini for AI stock analysis, portfolio synthesis, and thesis generation.",
                         placeholder: "AIzaSy...",
                         icon: "sparkles",
                         text: $geminiApiKey

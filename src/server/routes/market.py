@@ -23,8 +23,11 @@ from db_utils import get_cached_screener_results, update_intrinsic_value_in_cach
 from finutils import is_cash_symbol
 from market_data import map_to_yf_symbol
 from server.ai_analyzer import generate_stock_review
+from server.ai_review_history import list_history
+from server.auth import User
 from server.dependencies import (
     get_config_manager,
+    get_current_user,
     get_transaction_data,
     get_user_db_connection,
 )
@@ -577,6 +580,18 @@ def get_earnings_dates(
     except Exception as e:
         logging.error(f"Error serving earnings dates for {symbol}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to fetch earnings dates")
+
+
+@router.get("/stock-analysis/{symbol}/history")
+def get_stock_analysis_history(
+    symbol: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Earlier AI reviews of a stock, newest first, for comparison with the
+    current one. Each has the current review's shape plus which model wrote it.
+    A review is archived only when a newer one replaces it, so the review now
+    shown is never in this list."""
+    return clean_nans({"symbol": symbol.upper(), "reviews": list_history(symbol)})
 
 
 @router.get("/stock-analysis/{symbol}")
@@ -1170,7 +1185,11 @@ async def get_data_quality(symbols: Optional[str] = None):
     flagged set — it is a few hundred entries, so a client can fetch it once and
     badge any list without a request per row.
     """
-    wanted = [s.strip().upper() for s in symbols.split(",") if s.strip()] if symbols else None
+    wanted = (
+        [s.strip().upper() for s in symbols.split(",") if s.strip()]
+        if symbols
+        else None
+    )
 
     def _load():
         return get_mdp().db.get_data_quality(wanted)
@@ -1352,7 +1371,9 @@ def _fetch_closes(
         if not frames:
             return {}
         # sort=True: dates sorted, as pandas did by default before 4.
-        combined = pd.concat(frames, axis=1, sort=True) if len(frames) > 1 else frames[0]
+        combined = (
+            pd.concat(frames, axis=1, sort=True) if len(frames) > 1 else frames[0]
+        )
         out = {}
         for sym in symbols:
             try:
