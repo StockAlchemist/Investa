@@ -243,6 +243,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stock-analysis/{symbol}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Stock Analysis History
+         * @description Earlier AI reviews of a stock, newest first, for comparison with the
+         *     current one. Each has the current review's shape plus which model wrote it.
+         *     A review is archived only when a newer one replaces it, so the review now
+         *     shown is never in this list.
+         */
+        get: operations["get_stock_analysis_history_api_stock_analysis__symbol__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/stock-analysis/{symbol}": {
         parameters: {
             query?: never;
@@ -1859,6 +1882,29 @@ export interface paths {
          *     used to overlay earnings markers on the price chart.
          */
         get: operations["get_earnings_dates_earnings_dates__symbol__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stock-analysis/{symbol}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Stock Analysis History
+         * @description Earlier AI reviews of a stock, newest first, for comparison with the
+         *     current one. Each has the current review's shape plus which model wrote it.
+         *     A review is archived only when a newer one replaces it, so the review now
+         *     shown is never in this list.
+         */
+        get: operations["get_stock_analysis_history_stock_analysis__symbol__history_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4103,6 +4149,37 @@ export interface operations {
             query?: {
                 limit?: number;
             };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_stock_analysis_history_api_stock_analysis__symbol__history_get: {
+        parameters: {
+            query?: never;
             header?: never;
             path: {
                 symbol: string;
@@ -6543,6 +6620,37 @@ export interface operations {
             query?: {
                 limit?: number;
             };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_stock_analysis_history_stock_analysis__symbol__history_get: {
+        parameters: {
+            query?: never;
             header?: never;
             path: {
                 symbol: string;

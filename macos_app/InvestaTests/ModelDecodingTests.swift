@@ -258,6 +258,58 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertNil(unreviewed.rankShift, "an unmoved company carries no marker")
     }
 
+    func testStockAnalysisDecodesWhichModelWroteIt() throws {
+        let json = """
+        {"summary": "A durable franchise.", "scorecard": {"moat": 9},
+         "model": "gemini-4-neon", "model_label": "Gemini 4 Neon",
+         "search_grounded": true, "generated_at": "2026-12-02T09:15:00-05:00"}
+        """.data(using: .utf8)!
+        let a = try JSONDecoder().decode(StockAnalysis.self, from: json)
+        XCTAssertEqual(a.model, "gemini-4-neon")
+        XCTAssertEqual(a.modelLabel, "Gemini 4 Neon")
+        XCTAssertEqual(a.searchGrounded, true)
+        XCTAssertEqual(MarketTime.formatted(a.generatedAt ?? ""), "02 Dec 2026")
+
+        let old = try JSONDecoder().decode(StockAnalysis.self, from: """
+        {"summary": "Written before models were recorded.", "model": null, "model_label": null}
+        """.data(using: .utf8)!)
+        XCTAssertNil(old.modelLabel, "an unrecorded review carries no label to guess from")
+        XCTAssertNil(old.searchGrounded)
+    }
+
+    func testEarlierAIReviewsDecodeAsReviewsWithTheirModel() throws {
+        let json = """
+        {"symbol": "MSFT", "reviews": [
+            {"id": 7, "archived_at": "2026-12-02T09:15:00-05:00",
+             "summary": "A rare compounding machine.", "sentiment": 62,
+             "scorecard": {"moat": 9.5, "financial_strength": 9, "predictability": 9, "growth": 8.5},
+             "analysis": {"moat": "Insurmountable."},
+             "model": "gemini-3.1-flash-lite-preview", "model_label": "Gemini 3.1 Flash-Lite Preview",
+             "search_grounded": false, "generated_at": "2026-05-18T19:11:33"}
+        ]}
+        """.data(using: .utf8)!
+        let page = try JSONDecoder().decode(EarlierAIReviews.self, from: json)
+        XCTAssertEqual(page.reviews.count, 1)
+        let r = page.reviews[0]
+        XCTAssertEqual(r.id, 7)
+        XCTAssertEqual(r.review.scorecard?.moat, 9.5)
+        XCTAssertEqual(r.review.analysis?.moat, "Insurmountable.")
+        XCTAssertEqual(r.review.searchGrounded, false)
+        XCTAssertEqual(AIReviewComparisonCard.optionLabel(r.review), "18 May 2026 · Gemini 3.1 Flash-Lite Preview")
+    }
+
+    func testScoreChangeReadsLikeTheScores() {
+        XCTAssertEqual(ScoreComparisonGrid.change(9.0, 9.5, digits: 1).text, "−0.5")
+        XCTAssertEqual(ScoreComparisonGrid.change(8.0, 9.0, digits: 1).text, "−1", "no trailing .0, as the scores print")
+        XCTAssertEqual(ScoreComparisonGrid.change(9.0, 8.5, digits: 1).text, "+0.5")
+        XCTAssertEqual(ScoreComparisonGrid.change(58, 62, digits: 0).text, "−4")
+        XCTAssertEqual(ScoreComparisonGrid.change(7, 7, digits: 1).text, "0")
+        XCTAssertEqual(ScoreComparisonGrid.change(nil, 7, digits: 1).text, "—")
+        // A 9.5 tile must not round to 10.
+        XCTAssertEqual(Fmt.number(9.5, fractionDigits: 1), "9.5")
+        XCTAssertEqual(Fmt.number(9.0, fractionDigits: 1), "9")
+    }
+
     func testAIReviewWeightOnlyHonoursPresets() {
         XCTAssertEqual(AIReviewWeight.normalised(0.3), 0.3)
         XCTAssertEqual(AIReviewWeight.normalised(0.37), AIReviewWeight.defaultValue)

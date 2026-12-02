@@ -85,6 +85,22 @@ SEARCH_GROUNDED_MODELS: frozenset[str] = frozenset(
 )
 
 
+def model_label(model_id: str | None) -> str | None:
+    """A model ID as a reader would write it: ``gemini-4-neon`` -> "Gemini 4 Neon".
+
+    Derived from the ID rather than looked up, so reviews written by models
+    that have since left the chains (``gemini-3.1-flash-lite-preview``) still
+    read properly: "Gemini 3.1 Flash-Lite Preview".
+    """
+    if not model_id:
+        return None
+    words = model_id.replace("flash-lite", "flash_lite").split("-")
+    return " ".join(
+        "Flash-Lite" if w == "flash_lite" else w if w[:1].isdigit() else w.capitalize()
+        for w in words
+    )
+
+
 def is_free_tier_model_quota(response_text: str) -> bool:
     """True when a 429 only means that one model's free-tier allowance is used up.
 

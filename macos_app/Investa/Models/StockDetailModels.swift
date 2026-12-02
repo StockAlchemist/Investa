@@ -550,6 +550,14 @@ struct StockAnalysis: Decodable, Sendable {
     let analysis: Analysis?
     let catalysts: [Catalyst]
     let error: String?
+    /// Which Gemini model wrote the review (`gemini-4-neon`), as a reader
+    /// writes it (`Gemini 4 Neon`), whether it searched the web, and when
+    /// (US market time). All nil for a review written before Investa
+    /// recorded them.
+    let model: String?
+    let modelLabel: String?
+    let searchGrounded: Bool?
+    let generatedAt: String?
 
     struct Scorecard: Sendable {
         let moat: Double?; let financialStrength: Double?; let predictability: Double?; let growth: Double?
@@ -565,6 +573,10 @@ struct StockAnalysis: Decodable, Sendable {
         aiReview = raw["ai_review"]?.stringValue
         sentiment = raw["sentiment"]?.doubleValue
         error = raw["error"]?.stringValue
+        model = raw["model"]?.stringValue
+        modelLabel = raw["model_label"]?.stringValue
+        searchGrounded = raw["search_grounded"]?.boolValue
+        generatedAt = raw["generated_at"]?.stringValue
         if let sc = raw["scorecard"]?.objectValue {
             scorecard = Scorecard(moat: sc["moat"]?.doubleValue, financialStrength: sc["financial_strength"]?.doubleValue,
                                   predictability: sc["predictability"]?.doubleValue, growth: sc["growth"]?.doubleValue)
@@ -578,6 +590,29 @@ struct StockAnalysis: Decodable, Sendable {
             return Catalyst(event: o["event"]?.stringValue ?? "", date: o["date"]?.stringValue ?? "", impact: o["impact"]?.stringValue ?? "")
         }
     }
+}
+
+// MARK: - Earlier AI reviews (`GET /api/stock-analysis/{symbol}/history`)
+
+/// An earlier AI review of a stock, kept when a newer one replaced it. Same
+/// shape as the current review, so it decodes as one.
+struct EarlierAIReview: Decodable, Sendable, Identifiable {
+    let id: Int
+    /// When it was replaced, US market time (ISO 8601).
+    let archivedAt: String?
+    let review: StockAnalysis
+
+    init(from decoder: Decoder) throws {
+        review = try StockAnalysis(from: decoder)
+        let raw = try decoder.singleValueContainer().decode([String: JSONValue].self)
+        id = Int(raw["id"]?.doubleValue ?? 0)
+        archivedAt = raw["archived_at"]?.stringValue
+    }
+}
+
+/// Earlier reviews, newest first. The review now shown is never among them.
+struct EarlierAIReviews: Decodable, Sendable {
+    let reviews: [EarlierAIReview]
 }
 
 // MARK: - Single Stock Position & Lots (`GET /api/stock/{symbol}/position`)
