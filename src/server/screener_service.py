@@ -22,6 +22,7 @@ from db_utils import (
 )
 import config
 import sql_store
+from server.gemini_models import FAST_MODELS
 
 # Cache for S&P 500 tickers
 SP500_CACHE_FILE = "sp500_tickers_cache.json"
@@ -1104,16 +1105,14 @@ def run_narrative_search(prompt: str) -> List[Dict[str, Any]]:
         # --- MODEL FALLBACK CHAIN FOR NL2SQL ---
         # Note: Some models (like Gemini 3 Preview) use tokens for "thoughts" (Chain of Thought),
         # which can exceed small maxOutputTokens limits.
-        SCREENER_MODELS = [
-            "gemini-flash-latest",
-            "gemini-2.0-flash",
-            "gemini-3-flash-preview",
-        ]
+        SCREENER_MODELS = FAST_MODELS  # server/gemini_models.py
         sql = None
         raw_response = None
 
         # Increase token limit significantly to accommodate model reasoning/thoughts
-        gen_config = {"temperature": 0.1, "maxOutputTokens": 2048, "topP": 0.95}
+        # The fallbacks think at HIGH by default, and thought tokens count against
+        # this cap, so leave room or the SQL is cut off.
+        gen_config = {"temperature": 0.1, "maxOutputTokens": 8192, "topP": 0.95}
         payload["generationConfig"] = gen_config
 
         # Add instruction to minimize reasoning if it helps with token usage

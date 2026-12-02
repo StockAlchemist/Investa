@@ -4,6 +4,7 @@ import os
 import hashlib
 import config
 from server.ai_analyzer import FALLBACK_MODELS
+from server.gemini_models import is_free_tier_model_quota
 from utils_time import get_est_now, get_est_today
 import requests
 
@@ -392,7 +393,8 @@ OUTPUT — strict JSON, no markdown, no commentary outside the JSON:
     for model in FALLBACK_MODELS:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
         try:
-            resp = requests.post(url, json=base_payload, timeout=60)
+            # Neon thinks at length on a whole portfolio; the clients allow 300 s.
+            resp = requests.post(url, json=base_payload, timeout=120)
             if resp.status_code == 200:
                 data = resp.json()
                 text = data["candidates"][0]["content"]["parts"][0]["text"]
@@ -438,7 +440,9 @@ OUTPUT — strict JSON, no markdown, no commentary outside the JSON:
             elif resp.status_code == 429:
                 logging.warning(f"Portfolio AI: Model {model} rate limited.")
                 rate_limit_count += 1
-                if "exceeded your current quota" in resp.text:
+                if "exceeded your current quota" in resp.text and not (
+                    is_free_tier_model_quota(resp.text)
+                ):
                     logging.warning(
                         f"Hard quota limit reached for {model}. Stopping fallback to prevent charges."
                     )

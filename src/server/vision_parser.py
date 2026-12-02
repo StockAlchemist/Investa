@@ -5,17 +5,7 @@ import requests
 import os
 from typing import List, Dict, Any
 import config
-
-# Models that support Vision/Multi-modal
-VISION_MODELS = [
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-flash-latest",
-    "gemini-3-flash-preview",
-    "gemini-2.5-pro",
-    "gemini-pro-latest",
-    "gemini-3-pro-preview",
-]
+from server.gemini_models import VISION_MODELS
 
 _VISION_OUTFLOW_WITH_COMM = {"buy", "short sell", "buy to cover"}
 _VISION_INFLOW_WITH_COMM = {"sell"}

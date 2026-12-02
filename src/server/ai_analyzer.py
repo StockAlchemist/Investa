@@ -6,18 +6,16 @@ import time
 import config
 from db_utils import get_cached_screener_results
 from utils_time import get_est_now, get_est_today
+from server.gemini_models import (
+    REVIEW_MODELS,
+    SEARCH_GROUNDED_MODELS,
+    is_free_tier_model_quota,
+)
 
 # --- Models and Fallback Configuration ---
-# Models identified from user provided rate limits (gemini-3-flash, gemma-3, etc)
-FALLBACK_MODELS = [
-    "gemini-3.1-flash-lite-preview",
-    "gemini-3-flash-preview",
-    "gemini-3.1-pro-preview",
-    "gemini-2.5-flash-lite",
-    "gemini-2.5-flash",
-    "gemini-2.5-pro",
-    "gemini-2.0-flash",
-]
+# The chain lives in server/gemini_models.py; FALLBACK_MODELS is kept as a name
+# because portfolio_ai_analyzer imports it.
+FALLBACK_MODELS = REVIEW_MODELS
 
 
 def generate_stock_review(
@@ -26,10 +24,14 @@ def generate_stock_review(
     ratios_data: dict,
     force_refresh: bool = False,
     use_search: bool = True,
+    models: list[str] | None = None,
 ) -> dict:
     """
     Generates a comprehensive stock review using Gemini/Gemma models.
     Includes file-based caching and a fallback chain to handle rate limits.
+
+    ``models`` overrides the fallback chain. The bulk workers pass
+    ``BATCH_REVIEW_MODELS`` so a full-universe run does not bill at Neon rates.
 
     All screener-cache reads/writes go through the global screener DB.
     """
@@ -256,16 +258,15 @@ No markdown, no commentary outside the JSON.
 
     quota_exhausted = False
 
-    for model in FALLBACK_MODELS:
+    for model in models or FALLBACK_MODELS:
         base_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
-        # We try each model according to the user's strategy:
-        # - Gemini 3: No search (to avoid 429s)
-        # - Gemini 2.5: Search enabled (as first attempt), then fallback to no-search
-        if "gemini-3" in model:
-            search_options = [False]
+        # Search grounding only where it is enabled (see SEARCH_GROUNDED_MODELS).
+        # If the grounded call fails, the same model is retried without search.
+        if use_search and model in SEARCH_GROUNDED_MODELS:
+            search_options = [True, False]
         else:
-            search_options = [True] if use_search else [False]
+            search_options = [False]
 
         for current_search_setting in search_options:
             logging.info(
@@ -278,17 +279,15 @@ No markdown, no commentary outside the JSON.
             if current_search_setting:
                 current_payload["tools"] = [{"google_search": {}}]
 
-            # FIX: gemini-2.5 models do not support tools + json_mode together.
-            # We drop json_mode and rely on the prompt's "STRICTLY as a JSON object" instruction.
-            if "gemini-2.5" in model and current_search_setting:
-                current_payload["generationConfig"].pop("response_mime_type", None)
-
             try:
                 response = requests.post(
                     f"{base_url}?key={api_key}",
                     headers={"Content-Type": "application/json"},
                     json=current_payload,
-                    timeout=60,
+                    # A grounded Neon review measured over 60 s (search plus
+                    # about 2k thinking tokens). A timed-out call is still
+                    # billed, so wait for it. The clients allow 300 s.
+                    timeout=150 if current_search_setting else 90,
                 )
 
                 # Check for rate limits or server errors
@@ -296,7 +295,9 @@ No markdown, no commentary outside the JSON.
                     logging.warning(
                         f"AI Analysis: Model '{model}' (Search: {current_search_setting}) failed (status {response.status_code}). Response: {response.text[:200]}..."
                     )
-                    if "exceeded your current quota" in response.text:
+                    if "exceeded your current quota" in response.text and not (
+                        is_free_tier_model_quota(response.text)
+                    ):
                         logging.warning(
                             f"Hard quota limit reached for {model}. Stopping fallback to prevent charges."
                         )
