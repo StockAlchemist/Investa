@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, date, timezone  # Added UTC
 from utils_time import (
     get_est_now,
     get_est_today,
-    get_latest_trading_date,
+    get_chart_session_date,
     is_extended_session_open,
     is_market_open,
     nyse_schedule,
@@ -969,6 +969,9 @@ def _maybe_enrich_with_fmp(meta_entry: dict, symbol: str) -> None:
     if filled:
         meta_entry["enriched_by"] = "fmp"
         logging.info(f"FMP enriched {symbol}: filled {', '.join(filled)}")
+
+
+INTRADAY_EXTENDED_SUFFIX = "+ext"
 
 
 def _run_isolated_fetch(
@@ -3747,6 +3750,13 @@ class MarketDataProvider:
         # But for intraday (1m, 5m), we NEED to fetch 'today' to see the chart update.
         today = get_est_today()
         is_intraday = interval in ["1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h"]
+        # Intraday bars cover the whole trading day, pre-market (04:00) to the
+        # end of after hours (20:00), so the 1D/5D charts follow the same
+        # extended-hours prices as the live quotes. The intraday archive keeps
+        # them under their own key: bars written before this change hold the
+        # regular session only and would otherwise pass for a complete day.
+        prepost = is_intraday
+        db_interval = f"{interval}{INTRADAY_EXTENDED_SUFFIX}" if is_intraday else interval
 
         def filter_date_range(frame):
             index = frame.index
@@ -3760,9 +3770,10 @@ class MarketDataProvider:
             mask = (index.date >= start_date) & (index.date <= end_date)
             return frame.loc[mask]
 
-        # --- CACHE READ (After-Hours/Weekend) ---
-        # If market is closed, try to load from local DB to avoid API latency
-        if use_cache and is_intraday and not is_market_open():
+        # --- CACHE READ (Overnight/Weekend) ---
+        # While no session is trading, load from local DB to avoid API latency.
+        # Pre-market and after hours fetch live, as the regular session does.
+        if use_cache and is_intraday and not is_extended_session_open():
             logging.info(
                 f"Hist Fetch Helper: Market closed. Checking Intraday DB Cache for {len(symbols_yf)} symbols..."
             )
@@ -3776,12 +3787,12 @@ class MarketDataProvider:
             )  # yf_end_date is usually exclusive/next day, effectively covers full range
 
             for s in symbols_yf:
-                cached_df = self.db.get_intraday(s, ts_start, ts_end, interval)
+                cached_df = self.db.get_intraday(s, ts_start, ts_end, db_interval)
 
                 is_cache_valid = False
                 if not cached_df.empty:
                     # VALIDATION: Check if cache covers the latest trading session
-                    last_trading = get_latest_trading_date()
+                    last_trading = get_chart_session_date()
 
                     # Convert max timestamp to EST date/time for comparison
                     max_ts_utc = cached_df.index.max()
@@ -3803,10 +3814,13 @@ class MarketDataProvider:
                         # Same day as last_trading. Now check for SESSION COMPLETENESS.
                         if last_trading < today:
                             # It's a past trading day (e.g. yesterday).
-                            # Session must extend near market close (e.g. after 15:45 EST) to be "complete".
-                            if max_ts_est.hour > 15 or (
-                                max_ts_est.hour == 15 and max_ts_est.minute >= 45
-                            ):
+                            # Session must extend near its end to be "complete":
+                            # past 19:45 when the symbol traded after hours, else
+                            # past 15:45 (a thinly traded symbol may print no
+                            # after-hours bar at all). A cache that stops in the
+                            # middle of after hours was saved mid-session.
+                            last_hm = (max_ts_est.hour, max_ts_est.minute)
+                            if last_hm >= (19, 45) or (15, 45) <= last_hm <= (16, 15):
                                 is_cache_valid = True
                             else:
                                 logging.info(
@@ -3853,7 +3867,7 @@ class MarketDataProvider:
         # --- FIX: Prevent fetching future dates (Intraday) ---
         # If we ask for intraday data starting AFTER the latest trading session, it's definitely future or pre-market gap.
         if is_intraday:
-            latest_trading = get_latest_trading_date()
+            latest_trading = get_chart_session_date()
             if yf_start_date > latest_trading:
                 logging.info(
                     f"Hist Fetch Helper: Requested start date {yf_start_date} is after latest trading date {latest_trading}. Market not open yet. Skipping."
@@ -3910,7 +3924,7 @@ class MarketDataProvider:
                 # shift START date back to include the last trading session.
                 if "m" in interval or "h" in interval:
                     # For intraday, we want to see the last session's chart
-                    last_trading = get_latest_trading_date()
+                    last_trading = get_chart_session_date()
                     if yf_start_date > last_trading:
                         logging.info(
                             f"Hist Fetch Helper: 0 bus days for {yf_start_date}-{yf_end_date}. Shifting start to {last_trading} to capture last session."
@@ -3982,6 +3996,7 @@ class MarketDataProvider:
                                     end=curr_chunk_end,
                                     interval=interval,
                                     task="history",  # Added task
+                                    prepost=prepost,
                                 )
                                 if not chunk_df.empty:
                                     chunk_dfs.append(chunk_df)
@@ -4004,6 +4019,7 @@ class MarketDataProvider:
                             end=yf_end_date,
                             interval=interval,
                             task="history",  # Added task
+                            prepost=prepost,
                         )
 
                     logging.info(
@@ -4253,6 +4269,7 @@ class MarketDataProvider:
                         end=yf_end_date,
                         interval=interval,
                         task="history",
+                        prepost=prepost,
                     )
 
                     if not data_rec.empty:
@@ -4398,7 +4415,7 @@ class MarketDataProvider:
             try:
                 # logging.info(f"Hist Fetch Helper: Saving {len(historical_data)} symbols to Intraday DB Cache...")
                 for sym, df in historical_data.items():
-                    self.db.upsert_intraday(sym, df, interval)
+                    self.db.upsert_intraday(sym, df, db_interval)
             except Exception as e_db_save:
                 logging.error(
                     f"Hist Fetch Helper: Error saving to Intraday DB: {e_db_save}"

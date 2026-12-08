@@ -95,11 +95,15 @@ def test_regular_matches_is_market_open_on_the_clock_it_reads():
     ],
 )
 def test_market_status_contract(session, is_open, is_trading):
-    with patch.object(market_routes, "market_session", return_value=session):
+    windows = [{"date": "2026-12-08"}]
+    with patch.object(market_routes, "market_session", return_value=session), patch.object(
+        market_routes, "recent_session_windows", return_value=windows
+    ):
         assert market_routes.get_market_status() == {
             "is_open": is_open,
             "session": session,
             "is_trading": is_trading,
+            "windows": windows,
         }
 
 

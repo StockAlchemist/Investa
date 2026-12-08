@@ -99,7 +99,6 @@ def portfolio(monkeypatch):
     monkeypatch.setattr(service, "get_config_manager", lambda _: manager)
     monkeypatch.setattr(routes, "get_config_manager", lambda _: manager)
     monkeypatch.setattr(service, "get_mdp", lambda: None)
-    monkeypatch.setattr(service, "is_market_open", lambda: False)
     monkeypatch.setattr(service, "is_extended_session_open", lambda: False)
     monkeypatch.setattr(service, "get_est_today", lambda: TODAY)
     df = pd.DataFrame({"Date": pd.to_datetime(["2025-01-01"]), "Account": ["A"]})

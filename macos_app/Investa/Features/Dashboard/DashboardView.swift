@@ -24,7 +24,7 @@ struct DashboardView: View {
 
                     // Overview
                     if vis("portfolioHero") {
-                        PortfolioHeroCard(metrics: viewModel.metrics, currency: cur, longHistory: viewModel.heroHistory, intradayHistory: viewModel.heroIntraday, wtdHistory: viewModel.heroWTD, isMarketOpen: appState.marketIsOpen == true, isLoading: viewModel.isLoading)
+                        PortfolioHeroCard(metrics: viewModel.metrics, currency: cur, longHistory: viewModel.heroHistory, intradayHistory: viewModel.heroIntraday, wtdHistory: viewModel.heroWTD, isTrading: appState.marketSession?.isTrading == true, sessionWindows: appState.sessionWindows, isLoading: viewModel.isLoading)
                     }
                     if vis("todayStrip") {
                         TodayStripCard(holdings: viewModel.holdings, currency: cur,
@@ -52,7 +52,9 @@ struct DashboardView: View {
                                              customFrom: $appState.customFrom, customTo: $appState.customTo,
                                              isLoading: viewModel.isLoading,
                                              dayChange: viewModel.metrics?.dayChangeDisplay,
-                                             dayChangePercent: viewModel.metrics?.dayChangePercent)
+                                             dayChangePercent: viewModel.metrics?.dayChangePercent,
+                                             sessionWindows: appState.sessionWindows,
+                                             liveValue: appState.marketSession?.isTrading == true ? viewModel.metrics?.marketValue : nil)
                     }
                     detailedAnalyticsButton
                     if vis("projection") {
@@ -92,7 +94,7 @@ struct DashboardView: View {
 
                     // Overview
                     if vis("portfolioHero") {
-                        PortfolioHeroCard(metrics: viewModel.metrics, currency: cur, longHistory: viewModel.heroHistory, intradayHistory: viewModel.heroIntraday, wtdHistory: viewModel.heroWTD, isMarketOpen: appState.marketIsOpen == true, isLoading: viewModel.isLoading)
+                        PortfolioHeroCard(metrics: viewModel.metrics, currency: cur, longHistory: viewModel.heroHistory, intradayHistory: viewModel.heroIntraday, wtdHistory: viewModel.heroWTD, isTrading: appState.marketSession?.isTrading == true, sessionWindows: appState.sessionWindows, isLoading: viewModel.isLoading)
                     }
                     if vis("todayStrip") {
                         TodayStripCard(holdings: viewModel.holdings, currency: cur,
@@ -120,7 +122,9 @@ struct DashboardView: View {
                                              customFrom: $appState.customFrom, customTo: $appState.customTo,
                                              isLoading: viewModel.isLoading,
                                              dayChange: viewModel.metrics?.dayChangeDisplay,
-                                             dayChangePercent: viewModel.metrics?.dayChangePercent)
+                                             dayChangePercent: viewModel.metrics?.dayChangePercent,
+                                             sessionWindows: appState.sessionWindows,
+                                             liveValue: appState.marketSession?.isTrading == true ? viewModel.metrics?.marketValue : nil)
                     }
                     detailedAnalyticsButton
                     if vis("projection") {

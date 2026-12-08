@@ -41,3 +41,68 @@ final class MarketSessionTests: XCTestCase {
         XCTAssertEqual(MarketSession.post.accessibilityLabel, "After-hours trading")
     }
 }
+
+/// The intraday charts' session geometry and the live daily point. Mirrors
+/// `web_app/tests/unit/market-session-charts.test.ts`.
+final class SessionChartTests: XCTestCase {
+    private func instant(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso)! }
+
+    func testWindowsDecodeAndAnOlderBackendSendsNone() throws {
+        let json = #"""
+        {"is_open": false, "session": "post", "is_trading": true, "windows": [
+          {"date": "2026-11-27", "session_start": "2026-11-27T04:00:00-05:00",
+           "regular_open": "2026-11-27T09:30:00-05:00", "regular_close": "2026-11-27T13:00:00-05:00",
+           "session_end": "2026-11-27T17:00:00-05:00"}]}
+        """#
+        let status = try JSONDecoder().decode(MarketStatusResponse.self, from: Data(json.utf8))
+        XCTAssertEqual(status.windows.count, 1)
+        XCTAssertEqual(status.windows[0].sessionEnd, instant("2026-11-27T22:00:00Z"))
+        let old = try JSONDecoder().decode(MarketStatusResponse.self, from: Data(#"{"is_open": true}"#.utf8))
+        XCTAssertTrue(old.windows.isEmpty)
+    }
+
+    func testTheDayIsNewYorksAndDefaultsTo4amTo8pm() throws {
+        // 19:30 New York is already the next day in UTC.
+        XCTAssertEqual(SessionChart.nyDay(instant("2026-12-09T00:30:00Z")), "2026-12-08")
+        let w = try XCTUnwrap(SessionChart.window(for: instant("2026-12-08T15:00:00Z"), in: []))
+        XCTAssertEqual(w.sessionStart, instant("2026-12-08T09:00:00Z"))
+        XCTAssertEqual(w.regularOpen, instant("2026-12-08T14:30:00Z"))
+        XCTAssertEqual(w.sessionEnd, instant("2026-12-09T01:00:00Z"))
+    }
+
+    func testTicksKeepTheOpenAndClose() throws {
+        let w = try XCTUnwrap(SessionChart.defaultWindow("2026-12-08"))
+        let ticks = SessionChart.ticks(w)
+        XCTAssertTrue(ticks.contains(w.regularOpen))
+        XCTAssertTrue(ticks.contains(w.regularClose))
+        XCTAssertEqual(ticks.first, w.sessionStart)
+        XCTAssertEqual(ticks.last, w.sessionEnd)
+        // 10:00 and 16:00 New York crowd the open and the close.
+        XCTAssertFalse(ticks.contains(instant("2026-12-08T15:00:00Z")))
+    }
+
+    func testExtendedRunsGroupConsecutiveBars() {
+        let ts = ["12:00", "13:00", "14:00", "15:00", "20:00", "22:00", "23:00"].map { instant("2026-12-08T\($0):00Z") }
+        // 12:00Z-14:00Z is 07:00-09:00 New York; 22:00Z-23:00Z is 17:00-18:00.
+        XCTAssertEqual(SessionChart.extendedRuns(ts, windows: []), [0...2, 5...6])
+    }
+
+    func testTheLiveValueEndsADailySeries() {
+        let series = [
+            PerformancePoint(date: "2026-12-04", value: 100, twr: 0, drawdown: 0),
+            PerformancePoint(date: "2026-12-07", value: 110, twr: 10, drawdown: 0),
+        ]
+        let added = PerformancePoint.withLiveDailyPoint(series, liveValue: 121, today: "2026-12-08")
+        XCTAssertEqual(added.count, 3)
+        XCTAssertEqual(added.last?.date, "2026-12-08")
+        XCTAssertEqual(added.last?.twr ?? 0, 21, accuracy: 1e-9)
+
+        let replaced = PerformancePoint.withLiveDailyPoint(added, liveValue: 99, today: "2026-12-08")
+        XCTAssertEqual(replaced.count, 3)
+        XCTAssertEqual(replaced.last?.value, 99)
+        XCTAssertEqual(replaced.last?.twr ?? 0, -1, accuracy: 1e-9)
+
+        XCTAssertEqual(PerformancePoint.withLiveDailyPoint(series, liveValue: nil, today: "2026-12-08").count, 2)
+        XCTAssertEqual(PerformancePoint.withLiveDailyPoint(series, liveValue: 500, today: "2026-12-08").count, 2)
+    }
+}

@@ -86,6 +86,9 @@ final class AppState: ObservableObject {
     /// The current trading session, including pre-market and after hours
     /// (nil until first fetch). Quotes move whenever this is not `.closed`.
     @Published var marketSession: MarketSession? = nil
+    /// Recent trading days' session windows from `/market_status`: the
+    /// intraday charts' axis and pre-market / after-hours bands.
+    @Published var sessionWindows: [SessionWindow] = []
     /// When the global market data (indices / market status) was last fetched.
     @Published var lastUpdated: Date? = nil
     /// Total portfolio value + day change shown beside the section title in the
@@ -378,6 +381,7 @@ final class AppState: ObservableObject {
         if let status: MarketStatusResponse = try? await api.get("/market_status") {
             marketIsOpen = status.isOpen
             marketSession = status.session
+            if !status.windows.isEmpty { sessionWindows = status.windows }
         }
     }
 

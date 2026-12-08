@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import {
+    boundsForInstant,
+    boundsOf,
+    defaultBounds,
+    extendedRuns,
+    isExtendedInstant,
+    nyDate,
+    sessionTicks,
+    withLiveDailyPoint,
+    type SessionWindow,
+} from '../../lib/market_session';
+
+const DAY: SessionWindow = {
+    date: '2026-12-08',
+    session_start: '2026-12-08T04:00:00-05:00',
+    regular_open: '2026-12-08T09:30:00-05:00',
+    regular_close: '2026-12-08T16:00:00-05:00',
+    session_end: '2026-12-08T20:00:00-05:00',
+};
+// The day after Thanksgiving: closes at 13:00, after hours to 17:00.
+const EARLY: SessionWindow = {
+    date: '2026-11-27',
+    session_start: '2026-11-27T04:00:00-05:00',
+    regular_open: '2026-11-27T09:30:00-05:00',
+    regular_close: '2026-11-27T13:00:00-05:00',
+    session_end: '2026-11-27T17:00:00-05:00',
+};
+const at = (iso: string) => new Date(iso).getTime();
+
+describe('session windows', () => {
+    it('reads the market date in New York, not UTC', () => {
+        // 19:30 New York is already the next day in UTC.
+        expect(nyDate(at('2026-12-08T19:30:00-05:00'))).toBe('2026-12-08');
+    });
+
+    it('defaults to 04:00-20:00 New York in winter and summer', () => {
+        const winter = defaultBounds('2026-12-08');
+        expect(winter.start).toBe(at('2026-12-08T04:00:00-05:00'));
+        expect(winter.end).toBe(at('2026-12-08T20:00:00-05:00'));
+        const summer = defaultBounds('2026-07-08');
+        expect(summer.open).toBe(at('2026-07-08T09:30:00-04:00'));
+        expect(summer.close).toBe(at('2026-07-08T16:00:00-04:00'));
+    });
+
+    it("takes the backend's window, early closes included", () => {
+        const b = boundsForInstant(at('2026-11-27T12:00:00-05:00'), [DAY, EARLY]);
+        expect(b).toEqual(boundsOf(EARLY));
+        expect(b.end).toBe(at('2026-11-27T17:00:00-05:00'));
+    });
+
+    it('ticks every two hours plus the open and close, without crowding', () => {
+        const ticks = sessionTicks(boundsOf(DAY)).map(t => new Date(t).toISOString().slice(11, 16));
+        // 14:30Z = 09:30 ET, 21:00Z = 16:00 ET; 10:00 and 16:00 ET are dropped
+        // as too close to the open and the close.
+        expect(ticks).toEqual(['09:00', '11:00', '13:00', '14:30', '17:00', '19:00', '21:00', '23:00', '01:00']);
+    });
+
+    it('marks pre-market and after hours as extended', () => {
+        expect(isExtendedInstant(at('2026-12-08T08:00:00-05:00'), [DAY])).toBe(true);
+        expect(isExtendedInstant(at('2026-12-08T12:00:00-05:00'), [DAY])).toBe(false);
+        expect(isExtendedInstant(at('2026-12-08T18:00:00-05:00'), [DAY])).toBe(true);
+    });
+
+    it('groups consecutive extended bars into runs', () => {
+        const ts = ['07:00', '08:00', '09:00', '10:00', '15:00', '17:00', '18:00'].map(t => at(`2026-12-08T${t}:00-05:00`));
+        expect(extendedRuns(ts, [DAY])).toEqual([[ts[0], ts[2]], [ts[5], ts[6]]]);
+    });
+});
+
+describe('withLiveDailyPoint', () => {
+    const series = [
+        { date: '2026-12-04', value: 100, twr: 0, drawdown: 0 },
+        { date: '2026-12-07', value: 110, twr: 10, drawdown: 0 },
+    ];
+
+    it('adds today in pre-market, the return moving with the value', () => {
+        const out = withLiveDailyPoint(series, 121, '2026-12-08');
+        expect(out).toHaveLength(3);
+        expect(out[2].date).toBe('2026-12-08');
+        expect(out[2].value).toBe(121);
+        expect(out[2].twr).toBeCloseTo(21, 10);
+    });
+
+    it("replaces today's close with the after-hours value", () => {
+        const withToday = [...series, { date: '2026-12-08', value: 121, twr: 21, drawdown: 0 }];
+        const out = withLiveDailyPoint(withToday, 99, '2026-12-08');
+        expect(out).toHaveLength(3);
+        expect(out[2].value).toBe(99);
+        expect(out[2].twr).toBeCloseTo(-1, 10);
+        expect(out[2].drawdown).toBeCloseTo((0.99 / 1.1 - 1) * 100, 10);
+    });
+
+    it('leaves the series alone without a plausible live value', () => {
+        expect(withLiveDailyPoint(series, null, '2026-12-08')).toBe(series);
+        expect(withLiveDailyPoint(series, 0, '2026-12-08')).toBe(series);
+        expect(withLiveDailyPoint(series, 500, '2026-12-08')).toBe(series);
+        expect(withLiveDailyPoint([], 100, '2026-12-08')).toEqual([]);
+    });
+});

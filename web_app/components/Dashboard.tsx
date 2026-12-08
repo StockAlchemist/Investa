@@ -8,7 +8,8 @@ import {
     Activity, PiggyBank, Receipt, PieChart, Loader2, Zap,
     ArrowUpRight, ArrowDownRight,
 } from 'lucide-react';
-import { AreaChart, Area, ResponsiveContainer, YAxis, Tooltip } from 'recharts';
+import { AreaChart, Area, ResponsiveContainer, XAxis, YAxis, Tooltip, ReferenceArea } from 'recharts';
+import { boundsForInstant, extendedRuns, type SessionBounds, type SessionWindow } from '@/lib/market_session';
 import { Holding } from '@/lib/api';
 import { Skeleton } from '@/components/ui/skeleton';
 import TodayStrip from './dashboard/TodayStrip';
@@ -34,6 +35,8 @@ interface DashboardProps {
     history?: PerformanceData[];
     historyLoading?: boolean;
     isMarketOpen?: boolean;
+    isTrading?: boolean;
+    sessionWindows?: SessionWindow[];
     valuationTime?: number;
     wtdHistory?: PerformanceData[];
     isLoading?: boolean;
@@ -113,6 +116,11 @@ interface HeroCardProps {
     history?: PerformanceData[];      // intraday (1d / 5m)
     historyLoading?: boolean;
     isMarketOpen?: boolean;
+    /** Any session is trading (pre-market, regular or after hours): the live
+     *  value is appended to the chart's end. */
+    isTrading?: boolean;
+    /** Trading-day windows from `/market_status`, for the 1D axis and bands. */
+    sessionWindows?: SessionWindow[];
     valuationTime?: number;
     wtdHistory?: PerformanceData[];   // intraday (5d / 15m)
     longHistory?: PerformanceData[];  // 1y / daily
@@ -196,18 +204,57 @@ function HeroTooltip({ active, payload, start, currency }: {
 // or loss, with its sign — over a flat 6% tint, not a gradient. Hovering shows
 // the value at that moment and the move since the window began. Returns null
 // if there isn't enough variation to draw a meaningful line.
-function HeroSparkline({ history, currency }: { history: HeroPoint[]; currency: string }) {
-    const series = history.filter(d => typeof d.value === 'number' && d.value > 0 && !!d.date);
+//
+// 1D runs on a time axis over the day's whole trading session (04:00-20:00 New
+// York, `bounds`), so the line fills it as the day goes on; the other windows
+// space their points evenly. Pre-market and after hours sit on a faint neutral
+// band either way.
+function HeroSparkline({ history, currency, bounds, windows }: {
+    history: HeroPoint[];
+    currency: string;
+    bounds?: SessionBounds | null;
+    windows?: SessionWindow[];
+}) {
+    const series = history
+        .filter(d => typeof d.value === 'number' && d.value > 0 && !!d.date)
+        .map(d => ({ ...d, t: new Date(d.date).getTime() }));
     if (series.length < 2) return null;
     const values = series.map(s => s.value);
     const max = Math.max(...values);
     if (max <= 0) return null;
 
+    let bands: Array<[number | string, number | string]> = [];
+    if (bounds) {
+        bands = [[bounds.start, bounds.open]];
+        if (bounds.end > bounds.close) bands.push([bounds.close, bounds.end]);
+    } else if (series.every(d => hasClockTime(d.date))) {
+        const byTs = new Map(series.map(d => [d.t, d.date]));
+        bands = extendedRuns(series.map(d => d.t), windows)
+            .map(([a, b]) => [byTs.get(a) ?? a, byTs.get(b) ?? b]);
+    }
+
     return (
         <div className="h-36 lg:h-44 w-full">
             <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={series} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+                    {bounds ? (
+                        <XAxis hide dataKey="t" type="number" scale="time" domain={[bounds.start, bounds.end]} allowDataOverflow />
+                    ) : (
+                        <XAxis hide dataKey="date" type="category" />
+                    )}
                     <YAxis hide domain={[(d: number) => d * 0.999, (d: number) => d * 1.001]} />
+                    {bands.map(([x1, x2]) => (
+                        <ReferenceArea
+                            key={`ext-${x1}`}
+                            x1={x1}
+                            x2={x2}
+                            ifOverflow="hidden"
+                            fill="hsl(var(--muted-foreground))"
+                            fillOpacity={0.07}
+                            strokeOpacity={0}
+                            data-testid="hero-extended-hours-band"
+                        />
+                    ))}
                     <Tooltip
                         content={<HeroTooltip start={series[0]} currency={currency} />}
                         cursor={{ stroke: 'hsl(var(--muted-foreground))', strokeWidth: 1, strokeDasharray: '3 3' }}
@@ -230,6 +277,32 @@ function HeroSparkline({ history, currency }: { history: HeroPoint[]; currency: 
             </ResponsiveContainer>
         </div>
     );
+}
+
+/** The series with the live value at its end: replacing the last point when it
+ *  is the same moment (or, for daily points, the same market day), else
+ *  appended. So the chart ends where the headline figure does, in pre-market
+ *  and after hours as in the regular session. */
+function withLivePoint(series: HeroPoint[], value: number, nowMs: number): HeroPoint[] {
+    if (series.length === 0) return series;
+    const out = series.slice();
+    const last = out[out.length - 1];
+    if (!hasClockTime(last.date)) {
+        const today = marketToday(DEFAULT_MARKET_TIMEZONE);
+        if (last.date.slice(0, 10) === today) {
+            out[out.length - 1] = { date: last.date, value };
+        } else if (last.date.slice(0, 10) < today) {
+            out.push({ date: today, value });
+        }
+        return out;
+    }
+    const lastMs = new Date(last.date).getTime();
+    if (out.length === 1 || (Number.isFinite(lastMs) && nowMs - lastMs > 30 * 1000)) {
+        out.push({ date: new Date(nowMs).toISOString(), value });
+    } else {
+        out[out.length - 1] = { date: last.date, value };
+    }
+    return out;
 }
 
 function StatPill({
@@ -262,7 +335,7 @@ function StatPill({
 
 function PortfolioHeroCard({
     marketValue, dayGL, dayGLPct, cumTWR, annTWR, irr,
-    currency, isLoading, isRefreshing, themeColor, history, historyLoading = false, isMarketOpen = false, valuationTime, wtdHistory, longHistory,
+    currency, isLoading, isRefreshing, themeColor, history, historyLoading = false, isTrading = false, sessionWindows, valuationTime, wtdHistory, longHistory,
 }: HeroCardProps) {
     const animatedValue  = useAnimatedNumber(marketValue ?? 0);
     const animatedDayGL  = useAnimatedNumber(dayGL ?? 0);
@@ -274,19 +347,12 @@ function PortfolioHeroCard({
     const [heroPeriod, setHeroPeriod] = useState<HeroPeriod>('day');
 
     // Derive the series + period return for the currently-selected window.
+    const liveValue = isTrading && valuationTime && typeof marketValue === 'number' && marketValue > 0 ? marketValue : null;
+    const liveAt = liveValue != null ? valuationTime ?? null : null;
     const periodView = useMemo(() => {
         if (heroPeriod === 'day') {
-            const series = (history ?? []).filter(d => typeof d.value === 'number' && (d.value as number) > 0).map(d => ({ date: d.date, value: d.value as number }));
-            if (isMarketOpen && valuationTime && typeof marketValue === 'number' && marketValue > 0 && series.length >= 1) {
-                const lastPt = series[series.length - 1];
-                const lastMs = new Date(lastPt.date).getTime();
-                const nowMs = valuationTime;
-                if (series.length === 1 || (Number.isFinite(lastMs) && nowMs - lastMs > 30 * 1000)) {
-                    series.push({ date: new Date(nowMs).toISOString(), value: marketValue });
-                } else {
-                    series[series.length - 1] = { date: lastPt.date, value: marketValue };
-                }
-            }
+            let series = (history ?? []).filter(d => typeof d.value === 'number' && (d.value as number) > 0).map(d => ({ date: d.date, value: d.value as number }));
+            if (liveValue != null && liveAt != null && series.length >= 1) series = withLivePoint(series, liveValue, liveAt);
             return { series, pct: dayGLPct ?? null, abs: dayGL ?? null };
         }
         const historyToUse = heroPeriod === 'wtd' ? wtdHistory : longHistory;
@@ -301,14 +367,23 @@ function PortfolioHeroCard({
         const beforeIdx = longRows.findIndex(d => new Date(d.date).getTime() >= cutoffMs);
         const anchor = beforeIdx > 0 ? longRows[beforeIdx - 1] : (sliced[0] ?? longRows[0]);
         const tail = sliced.length > 0 ? sliced : longRows.slice(-1);
-        const series = [anchor, ...tail].map(d => ({ date: d.date, value: d.value as number }));
-        const startVal = anchor?.value as number;
-        const endVal = tail[tail.length - 1]?.value as number;
+        let series = [anchor, ...tail].map(d => ({ date: d.date, value: d.value as number }));
+        if (liveValue != null && liveAt != null) series = withLivePoint(series, liveValue, liveAt);
+        const startVal = series[0]?.value;
+        const endVal = series[series.length - 1]?.value;
         if (!startVal || !endVal) return { series, pct: null, abs: null };
         const abs = endVal - startVal;
         const pct = (abs / startVal) * 100;
         return { series, pct, abs };
-    }, [heroPeriod, history, isMarketOpen, marketValue, valuationTime, longHistory, wtdHistory, dayGL, dayGLPct]);
+    }, [heroPeriod, history, liveValue, liveAt, longHistory, wtdHistory, dayGL, dayGLPct]);
+
+    // 1D's axis: the chart day's trading session, from the backend's window.
+    const dayBounds = useMemo(() => {
+        if (heroPeriod !== 'day') return null;
+        const pts = periodView.series.filter(d => hasClockTime(d.date));
+        if (pts.length === 0) return null;
+        return boundsForInstant(new Date(pts[pts.length - 1].date).getTime(), sessionWindows);
+    }, [heroPeriod, periodView.series, sessionWindows]);
 
     const periodPositive = (periodView.pct ?? 0) >= 0;
     // The figure is shown in full, on one line, whatever its size: it steps
@@ -405,7 +480,7 @@ function PortfolioHeroCard({
                             </div>
                         </div>
                         {periodView.series.length > 1 ? (
-                            <HeroSparkline history={periodView.series} currency={currency} />
+                            <HeroSparkline history={periodView.series} currency={currency} bounds={dayBounds} windows={sessionWindows} />
                         ) : heroPeriod === 'day' && (historyLoading || isRefreshing) ? (
                             <Skeleton className="h-36 lg:h-44 w-full rounded-lg" />
                         ) : heroPeriod !== 'day' ? (
@@ -427,6 +502,8 @@ function DashboardInner({
     history = [],
     historyLoading = false,
     isMarketOpen = false,
+    isTrading = isMarketOpen,
+    sessionWindows,
     valuationTime,
     wtdHistory = [],
     isLoading = false,
@@ -664,7 +741,8 @@ function DashboardInner({
                     themeColor={themeColor}
                     history={history}
                     historyLoading={historyLoading}
-                    isMarketOpen={isMarketOpen}
+                    isTrading={isTrading}
+                    sessionWindows={sessionWindows}
                     valuationTime={valuationTime}
                     wtdHistory={wtdHistory}
                     longHistory={longHistory}

@@ -14,6 +14,12 @@ struct PerformanceChartView: View {
     /// readings of "today" on one screen cannot disagree.
     var dayChange: Double? = nil
     var dayChangePercent: Double? = nil
+    /// Trading-day windows from `/market_status`: the 1D axis runs over the
+    /// day's whole session and the pre-market / after-hours bands come from them.
+    var sessionWindows: [SessionWindow] = []
+    /// The live portfolio value while any session trades (nil otherwise); the
+    /// daily periods end on it, as the hero card's figure does.
+    var liveValue: Double? = nil
 
     @State private var view: PerformanceView = .value
     /// The width the card was offered — how many date labels the axis can carry.
@@ -47,7 +53,25 @@ struct PerformanceChartView: View {
         var isEmpty: Bool { series.isEmpty }
     }
 
+    /// The points the chart draws: the series as fetched, with the live value
+    /// at the end of a daily period during any trading session. Not for 1D/5D,
+    /// whose last bar is already live, or a custom range ending before today.
+    private var plotted: [PerformancePoint] {
+        if period == .oneDay || period == .fiveDays || liveValue == nil { return points }
+        let today = MarketTime.todayISO(timeZone: MarketTime.defaultTimeZoneIdentifier)
+        if period == .custom, MarketTime.isoFormatter(timeZone: MarketTime.utc).string(from: customTo) < today { return points }
+        return PerformancePoint.withLiveDailyPoint(points, liveValue: liveValue, today: today)
+    }
+
+    /// The 1D chart's trading day: the backend's window for the day of the
+    /// last point (early closes included), else 04:00-20:00 New York.
+    private func dayWindow(_ dates: [Date]) -> SessionWindow? {
+        guard period == .oneDay, let last = dates.last else { return nil }
+        return SessionChart.window(for: last, in: sessionWindows)
+    }
+
     private func buildModel() -> ChartModel {
+        let points = plotted
         let fxName = "FX (\(currency)/USD)"
         let startFX = points.first(where: { $0.fxRate != nil })?.fxRate
         let showFX = currency.uppercased() != "USD" && startFX != nil
@@ -109,17 +133,13 @@ struct PerformanceChartView: View {
         )
     }
 
-    /// The 1D chart only spans US market hours (9:30–16:00 ET); trim any points
-    /// outside that window. Shared by every series (portfolio, benchmarks, FX).
+    /// The 1D chart spans the day's whole trading session (04:00-20:00 New
+    /// York, or the backend's window); trim any points outside it. Shared by
+    /// every series (portfolio, benchmarks, FX).
     private func filterMarketHours<T>(_ items: [T], date: (T) -> Date) -> [T] {
         guard period == .oneDay, let lastD = items.last.map(date),
-              let tz = TimeZone(identifier: "America/New_York") else { return items }
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = tz
-        let comps = cal.dateComponents([.year, .month, .day], from: lastD)
-        guard let start = cal.date(from: DateComponents(year: comps.year, month: comps.month, day: comps.day, hour: 9, minute: 30)),
-              let end = cal.date(from: DateComponents(year: comps.year, month: comps.month, day: comps.day, hour: 16, minute: 0)) else { return items }
-        return items.filter { date($0) >= start && date($0) <= end }
+              let w = SessionChart.window(for: lastD, in: sessionWindows) else { return items }
+        return items.filter { date($0) >= w.sessionStart && date($0) <= w.sessionEnd }
     }
 
     // MARK: - FX overlay
@@ -173,6 +193,7 @@ struct PerformanceChartView: View {
     private func pctStr(_ v: Double) -> String { Fmt.percent(v) }
 
     private var periodStats: [PeriodStat]? {
+        let points = plotted
         guard points.count >= 2 else { return nil }
         switch view {
         case .value:
@@ -297,9 +318,22 @@ struct PerformanceChartView: View {
         let dIndices = model.dIndices
         let fxDomain = model.fxDomain
 
+        let window = dayWindow(dates)
+        let runs = period == .fiveDays ? SessionChart.extendedRuns(dates, windows: sessionWindows) : []
+
         Group {
             if period == .oneDay {
                 Chart {
+                    // Pre-market and after hours: a faint neutral band, under
+                    // the line. Colour carries meaning only, so not a hue.
+                    if let w = window {
+                        RectangleMark(xStart: .value("Date", w.sessionStart), xEnd: .value("Date", w.regularOpen))
+                            .foregroundStyle(Color.ink3.opacity(0.07))
+                        if w.sessionEnd > w.regularClose {
+                            RectangleMark(xStart: .value("Date", w.regularClose), xEnd: .value("Date", w.sessionEnd))
+                                .foregroundStyle(Color.ink3.opacity(0.07))
+                        }
+                    }
                     ForEach(model.series) { item in
                         if view == .value {
                             AreaMark(x: .value("Date", item.date), yStart: .value("Min", domain.lowerBound), yEnd: .value("Value", item.value))
@@ -322,10 +356,11 @@ struct PerformanceChartView: View {
                         }
                     }
                 }
+                .chartXScale(domain: (window?.sessionStart ?? dates.first ?? Date())...(window?.sessionEnd ?? dates.last ?? Date()))
                 .chartXAxis {
                     // Picked here, not by `.automatic(desiredCount:)`, which
                     // overshoots on a time scale and overprints. See `ChartAxis`.
-                    let ticks = xTicks(dates)
+                    let ticks = window.map { ChartAxis.ticks(SessionChart.ticks($0), count: xLabelCapacity) } ?? xTicks(dates)
                     AxisMarks(values: ticks) { value in
                         if let date = value.as(Date.self) {
                             AxisValueLabel(anchor: ChartAxis.anchor(date, in: ticks)) {
@@ -337,6 +372,11 @@ struct PerformanceChartView: View {
                 .chartHoverTooltip(dates) { i in tooltipContent(for: dates[i], model: model) }
             } else {
                 Chart {
+                    // 5D: each pre-market / after-hours stretch on a faint band.
+                    ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
+                        RectangleMark(xStart: .value("Index", run.lowerBound), xEnd: .value("Index", run.upperBound))
+                            .foregroundStyle(Color.ink3.opacity(0.07))
+                    }
                     ForEach(model.series) { item in
                         let xIdx = dIndices[item.date] ?? 0
                         if view == .value {

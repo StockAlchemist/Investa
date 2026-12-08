@@ -89,7 +89,7 @@ def test_summary_does_not_attach_new_freshness_to_old_metrics(monkeypatch):
     from server import portfolio_service as service
 
     service.clear_portfolio_caches()
-    monkeypatch.setattr(service, "is_market_open", lambda: False)
+    monkeypatch.setattr(service, "is_extended_session_open", lambda: False)
     data = (
         pd.DataFrame({"Date": pd.to_datetime(["2025-01-01"]), "Account": ["A"]}),
         {},

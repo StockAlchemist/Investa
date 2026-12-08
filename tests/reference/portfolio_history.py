@@ -1747,13 +1747,13 @@ def _load_or_calculate_daily_results(
                 )
 
                 # FIX for "5D graph showing afterhours":
-                # We need to filter this range to only include market hours (9:30 - 16:00 ET).
+                # We need to filter this range to only include market hours (04:00 - 20:00 ET: pre-market to the end of after hours).
                 # Otherwise, ffill() will bridge the overnight gap with a flat line.
                 # Only apply this if we are in an intraday mode that expects market hours.
                 if is_intraday_request and not range_active.empty:
                     # Convert to NY time to filter by clock time
                     range_active_ny = range_active.tz_convert("America/New_York")
-                    keep_mask = range_active_ny.indexer_between_time("09:30", "16:00")
+                    keep_mask = range_active_ny.indexer_between_time("04:00", "20:00")
                     range_active = range_active[keep_mask]
 
                 # Clock time alone still keeps a full "session" on every weekend

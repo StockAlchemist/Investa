@@ -268,6 +268,84 @@ def is_extended_session_open(now: pd.Timestamp | None = None) -> bool:
     return market_session(now) != "closed"
 
 
+def session_window(day: date) -> dict | None:
+    """
+    The trading-day window for `day` on New York's clock, or None if the NYSE
+    is shut that day.
+
+    Keys are ISO instants with their offset, so a client never has to know New
+    York's daylight-saving rules: ``session_start`` (04:00), ``regular_open``,
+    ``regular_close`` (13:00 on an early close), ``session_end`` (the close plus
+    four hours), and ``date`` (``yyyy-MM-dd``). Charts draw their 1D axis and the
+    pre-market / after-hours bands from it rather than hard-coding 09:30-16:00,
+    so an overnight session later changes only this function.
+    """
+    try:
+        schedule = nyse_schedule(day, day)
+    except Exception as e:
+        logging.warning(f"session_window: calendar unavailable: {e}")
+        return None
+    if schedule.empty:
+        return None
+    row = schedule.iloc[0]
+    regular_open = row.market_open.tz_convert("America/New_York")
+    regular_close = row.market_close.tz_convert("America/New_York")
+    session_start = regular_open.replace(
+        hour=PRE_MARKET_START_HOUR, minute=0, second=0, microsecond=0
+    )
+    session_end = regular_close + AFTER_HOURS_LENGTH
+    return {
+        "date": day.isoformat(),
+        "session_start": session_start.isoformat(),
+        "regular_open": regular_open.isoformat(),
+        "regular_close": regular_close.isoformat(),
+        "session_end": session_end.isoformat(),
+    }
+
+
+def get_chart_session_date(now: pd.Timestamp | None = None) -> date:
+    """
+    The trading day a 1D chart shows: today once its pre-market has begun
+    (04:00 New York time on an NYSE day), else the last trading day before it.
+
+    Between 20:00 and 04:00 the chart keeps the session that just ended, and a
+    weekend or a holiday shows the last session. This is the extended-hours
+    twin of `get_latest_trading_date`, which waits for the 09:30 open because
+    it answers a different question (which close the dashboard reports).
+    """
+    now_est = (
+        get_est_now() if now is None else pd.Timestamp(now).tz_convert("America/New_York")
+    )
+    today = now_est.date()
+    try:
+        schedule = nyse_schedule(today - timedelta(days=10), today)
+        days = list(schedule.index.date)
+    except Exception as e:
+        logging.warning(f"get_chart_session_date: calendar unavailable: {e}")
+        days = []
+    if today in days and now_est.hour >= PRE_MARKET_START_HOUR:
+        return today
+    earlier = [d for d in days if d < today]
+    if earlier:
+        return earlier[-1]
+    fallback = today - timedelta(days=1)
+    while fallback.weekday() >= 5:
+        fallback -= timedelta(days=1)
+    return fallback
+
+
+def recent_session_windows(count: int = 7, now: pd.Timestamp | None = None) -> list[dict]:
+    """The windows of the last `count` trading days up to the chart day, oldest first."""
+    chart_day = get_chart_session_date(now)
+    try:
+        schedule = nyse_schedule(chart_day - timedelta(days=count * 2 + 7), chart_day)
+        days = list(schedule.index.date)[-count:]
+    except Exception as e:
+        logging.warning(f"recent_session_windows: calendar unavailable: {e}")
+        return []
+    return [w for w in (session_window(d) for d in days) if w is not None]
+
+
 def is_tradable_day(dt: date | datetime | pd.Timestamp) -> bool:
     """
     Checks if a given date is a valid trading day on the NYSE.

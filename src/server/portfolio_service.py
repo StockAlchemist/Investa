@@ -14,7 +14,7 @@ import os
 import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, date, timedelta, time as dt_time
+from datetime import datetime, date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
@@ -43,11 +43,27 @@ from server.route_utils import (
 )
 from server.routes.market import clear_market_history_cache
 from utils_time import (
+    get_chart_session_date,
     get_est_today,
-    get_latest_trading_date,
     is_extended_session_open,
-    is_market_open,
+    session_window,
 )
+
+INTRADAY_INTERVALS = frozenset(
+    {"1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h"}
+)
+
+
+def _session_bounds(day: date) -> Optional[Tuple[pd.Timestamp, pd.Timestamp]]:
+    """`day`'s trading session as (start, end) instants, or None if the NYSE is shut."""
+    window = session_window(day)
+    if window is None:
+        return None
+    return (
+        pd.Timestamp(window["session_start"]),
+        pd.Timestamp(window["session_end"]),
+    )
+
 
 _PRECALC_POOL = ThreadPoolExecutor(max_workers=2)
 _PRECALC_IN_FLIGHT: set = set()
@@ -462,8 +478,9 @@ async def _get_historical_performance_cached(
     accounts_key = tuple(sorted(include_accounts)) if include_accounts else "ALL"
     benchmarks_key = tuple(sorted(benchmark_symbols_yf)) if benchmark_symbols_yf else ()
 
-    # While the market is open, refresh intraday history every 60s to match
-    # live headline/summary polling; daily history keeps the 5-minute window.
+    # While a session is trading (pre-market, regular or after hours), refresh
+    # intraday history every 60s to match live headline/summary polling; daily
+    # history keeps the 5-minute window.
     is_intraday_interval = interval in {
         "1m",
         "2m",
@@ -474,7 +491,7 @@ async def _get_historical_performance_cached(
         "90m",
         "1h",
     }
-    if is_market_open():
+    if is_extended_session_open():
         ttl_seconds = 60 if is_intraday_interval else (5 * 60)
     else:
         ttl_seconds = 60 * 60
@@ -1101,8 +1118,9 @@ async def _calculate_historical_performance_internal(
             logging.warning(f"Invalid to_date_str: {to_date_str}")
 
     # If to_date (custom) is not provided:
-    # 1. For "1d" view (Intraday): Use get_latest_trading_date().
-    #    This returns "Yesterday" if we are in US pre-market (e.g. 7 AM EST), preventing a flat, empty "Today" graph.
+    # 1. For "1d" view (Intraday): Use get_chart_session_date(): today from
+    #    04:00 New York time, when the pre-market opens, else the session that
+    #    just ended. The axis runs 04:00-20:00 (see utils_time.session_window).
     # 2. For other views (1m, 1y, etc): Use get_est_today().
     #    This ensures "Today" is included as the last data point, capturing international markets (SET)
     #    that may have already closed/traded, matching the Summary Card total.
@@ -1132,11 +1150,11 @@ async def _calculate_historical_performance_internal(
             start_date = to_date_custom
             end_date = to_date_custom + timedelta(days=1)
         else:
-            # 1D View strictly bounds to the single latest trading session.
-            # When market is closed (weekend, night, pre-market), start_date is the latest valid
-            # trading day (e.g. Friday), and end_date is start_date + 1 day (Saturday, exclusive).
-            # When market is open today, start_date is Today and end_date is Today + 1 (exclusive).
-            start_date = get_latest_trading_date()
+            # 1D View strictly bounds to the single chart session: today from
+            # 04:00 New York time (pre-market included), else the last trading
+            # day (a weekend, a holiday, or 20:00-04:00 shows the session that
+            # just ended). end_date is start_date + 1 day (exclusive).
+            start_date = get_chart_session_date()
             end_date = start_date + timedelta(days=1)
     elif period == "5d" or period == "7d":
         start_date = end_date - timedelta(days=7)
@@ -1476,6 +1494,9 @@ async def _calculate_historical_performance_internal(
     # ds_ts is used to identify baseline points
     ds_ts = pd.Timestamp(display_start_date, tz="UTC")
 
+    # Each intraday day's session as (start, end) instants, filled on demand.
+    session_windows: dict = {}
+
     # Pre-calculate tradable days for the range to optimize the loop
     # (Avoids calling cal.schedule thousands of times for intraday data)
     try:
@@ -1489,40 +1510,37 @@ async def _calculate_historical_performance_internal(
         # It's only a baseline if it's before the intended display range.
         is_baseline = i == 0 and period != "all" and dt < ds_ts
 
+        is_intraday_point = interval in INTRADAY_INTERVALS
+        # An intraday bar belongs to its New York day: an after-hours bar at
+        # 19:30 New York time is already the next day in UTC.
+        point_day = dt.tz_convert("America/New_York").date() if is_intraday_point else dt.date()
+
         if not is_baseline:
             # Skip weekends and market holidays to avoid flat lines in graph
             if tradable_days is not None:
-                if dt.date() not in tradable_days:
+                if point_day not in tradable_days:
                     continue
-            elif not is_tradable_day(dt):
+            elif not is_tradable_day(point_day):
                 continue
-        # Strict market hours filter for intraday (09:30 - 16:00 EST)
-        # We only apply this to intraday intervals.
-        # EXCEPTION: Always allow the baseline point (i=0) to provide the 0% anchor.
-        if not is_baseline and interval in [
-            "1m",
-            "2m",
-            "5m",
-            "15m",
-            "30m",
-            "60m",
-            "90m",
-            "1h",
-        ]:
-            # Convert dt to NY time for filtering
-            # dt in daily_df.index is already UTC-aware Timestamp
-            dt_ny = dt.tz_convert("America/New_York")
-            if not (dt_time(9, 30) <= dt_ny.time() <= dt_time(16, 0)):
-                if dt_ny.time() < dt_time(9, 30):
-                    if pre_market_count == 0:
-                        logging.info(f"First Pre-Market Reject: {dt_ny} (from {dt})")
-                    pre_market_count += 1
-                else:
-                    post_market_count += 1
+        # Trading-hours filter for intraday: the day's whole session, pre-market
+        # (04:00) to the end of after hours (close + 4h; 17:00 on an early close),
+        # so the line follows the extended-hours prices the headline already
+        # uses. EXCEPTION: always allow the baseline point (i=0), the previous
+        # regular close, which anchors 0%.
+        if not is_baseline and is_intraday_point:
+            window = session_windows.get(point_day)
+            if window is None and point_day not in session_windows:
+                window = _session_bounds(point_day)
+                session_windows[point_day] = window
+            if window is None:
                 continue
-            else:
-                if filtered_count == 0:
-                    logging.info(f"First Accepted: {dt_ny} (from {dt})")
+            if dt < window[0]:
+                pre_market_count += 1
+                continue
+            if dt > window[1]:
+                post_market_count += 1
+                continue
+            filtered_count += 1
 
         # Handle NaN values
         val = row.get("Portfolio Value", 0.0)

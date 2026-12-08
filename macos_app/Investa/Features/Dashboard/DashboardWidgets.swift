@@ -31,6 +31,15 @@ private struct Card<Content: View>: View {
 
 // MARK: - Portfolio hero (mirrors Dashboard.tsx PortfolioHeroCard)
 
+/// One point of the hero's 1D time-axis chart: its index in the period's
+/// series (for the hover card), its instant and its value.
+private struct HeroInstantPoint: Identifiable {
+    let index: Int
+    let date: Date
+    let value: Double
+    var id: Int { index }
+}
+
 enum HeroPeriod: String, CaseIterable, Identifiable {
     case day = "1D", wtd = "WTD", mtd = "MTD", ytd = "YTD", y1 = "1Y"
     var id: String { rawValue }
@@ -42,7 +51,11 @@ struct PortfolioHeroCard: View {
     let longHistory: [PerformancePoint]
     var intradayHistory: [PerformancePoint] = []
     var wtdHistory: [PerformancePoint] = []
-    var isMarketOpen: Bool = false
+    /// Any session is trading (pre-market, regular or after hours): the live
+    /// value is put at the end of every window, as on the web.
+    var isTrading: Bool = false
+    /// Trading-day windows from `/market_status`, for the 1D axis and bands.
+    var sessionWindows: [SessionWindow] = []
     var isLoading: Bool = false
     @State private var period: HeroPeriod = .day
     #if os(iOS)
@@ -56,13 +69,15 @@ struct PortfolioHeroCard: View {
     private var dayGLPct: Double? { metrics?.dayChangePercent }
 
     /// The selected window's path — values and the raw date of each point (for
-    /// the hover card) — plus its return.
+    /// the hover card) — plus its return. During any trading session the live
+    /// value ends every window, so the chart ends where the headline does.
     private var periodView: (series: [Double], dates: [String], pct: Double?, abs: Double?) {
+        let live: Double? = isTrading ? metrics?.marketValue.flatMap { $0 > 0 ? $0 : nil } : nil
         if period == .day {
             let valid = intradayHistory.filter { $0.value > 0 }
             var series = valid.map { $0.value }
             var dates = valid.map(\.date)
-            if isMarketOpen, let mv = metrics?.marketValue, mv > 0, !series.isEmpty {
+            if let mv = live, !series.isEmpty {
                 let nowISO = ISO8601DateFormatter().string(from: Date())
                 if series.count == 1 {
                     series.append(mv)
@@ -86,12 +101,41 @@ struct PortfolioHeroCard: View {
         let sliced = rows.filter { $0.0 >= cut }
         let anchor = (beforeIdx ?? 0) > 0 ? rows[(beforeIdx ?? 0) - 1] : (sliced.first ?? rows[0])
         let tail = sliced.isEmpty ? Array(rows.suffix(1)) : sliced
-        let series = [anchor.1] + tail.map { $0.1 }
-        let dates = [anchor.2] + tail.map { $0.2 }
-        let start = anchor.1, end = tail.last?.1 ?? anchor.1
+        var series = [anchor.1] + tail.map { $0.1 }
+        var dates = [anchor.2] + tail.map { $0.2 }
+        if let mv = live, let lastDate = dates.last {
+            if lastDate.contains(":") {
+                // Intraday (WTD): a new point unless the last bar is this moment.
+                if let lastD = tail.last?.0, Date().timeIntervalSince(lastD) > 30 {
+                    series.append(mv)
+                    dates.append(ISO8601DateFormatter().string(from: Date()))
+                } else {
+                    series[series.count - 1] = mv
+                }
+            } else {
+                // Daily: replace today's close, or add today.
+                let today = MarketTime.todayISO(timeZone: MarketTime.defaultTimeZoneIdentifier)
+                let lastDay = String(lastDate.prefix(10))
+                if lastDay == today {
+                    series[series.count - 1] = mv
+                } else if lastDay < today {
+                    series.append(mv)
+                    dates.append(today)
+                }
+            }
+        }
+        let start = series.first ?? 0, end = series.last ?? 0
         guard start != 0 else { return (series, dates, nil, nil) }
         let absV = end - start
         return (series, dates, absV / start * 100, absV)
+    }
+
+    /// A hero point's instant, for the 1D time axis and the WTD bands.
+    static func instant(_ raw: String) -> Date? {
+        guard raw.contains(":") else { return nil }
+        if let d = ISO8601DateFormatter().date(from: raw) { return d }
+        if let d = isoWithFraction.date(from: raw) { return d }
+        return zonelessUTC.date(from: String(raw.replacingOccurrences(of: "T", with: " ").prefix(19)))
     }
 
     var body: some View {
@@ -126,27 +170,41 @@ struct PortfolioHeroCard: View {
                 if periodView.series.count > 1 {
                     let view = periodView
                     let domain = chartDomain(view.series)
-                    Chart(Array(view.series.enumerated()), id: \.offset) { i, v in
-                        AreaMark(
-                            x: .value("i", i),
-                            yStart: .value("Min", domain.lowerBound),
-                            yEnd: .value("v", v)
-                        )
-                        // Ledger: the portfolio's path is drawn in the accent
-                        // whatever the sign, over a flat tint — the figures
-                        // beside it already say gain or loss, with a sign.
-                        .foregroundStyle(Color.brand.opacity(0.06))
-                        LineMark(x: .value("i", i), y: .value("v", v))
-                            .foregroundStyle(Color.brand)
-                            .lineStyle(StrokeStyle(lineWidth: 2))
-                    }
-                    .chartYScale(domain: domain)
-                    .chartXAxis(.hidden).chartYAxis(.hidden).frame(height: compact ? 96 : 140)
-                    // Hover (macOS) or touch-and-drag (iOS): the value at that
-                    // moment and the move since the window began — the web
-                    // hero chart's tooltip.
-                    .chartHoverTooltip(Array(view.series.indices)) { i in
-                        heroTooltip(i, series: view.series, dates: view.dates)
+                    let instants = view.dates.map(Self.instant)
+                    if period == .day, let lastInstant = instants.compactMap({ $0 }).last,
+                       let w = SessionChart.window(for: lastInstant, in: sessionWindows) {
+                        dayChart(view, domain: domain, instants: instants, window: w)
+                    } else {
+                        let runs = period == .wtd && instants.allSatisfy({ $0 != nil })
+                            ? SessionChart.extendedRuns(instants.compactMap { $0 }, windows: sessionWindows) : []
+                        Chart {
+                            ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
+                                RectangleMark(xStart: .value("i", run.lowerBound), xEnd: .value("i", run.upperBound))
+                                    .foregroundStyle(Color.ink3.opacity(0.07))
+                            }
+                            ForEach(Array(view.series.enumerated()), id: \.offset) { i, v in
+                                AreaMark(
+                                    x: .value("i", i),
+                                    yStart: .value("Min", domain.lowerBound),
+                                    yEnd: .value("v", v)
+                                )
+                                // Ledger: the portfolio's path is drawn in the accent
+                                // whatever the sign, over a flat tint — the figures
+                                // beside it already say gain or loss, with a sign.
+                                .foregroundStyle(Color.brand.opacity(0.06))
+                                LineMark(x: .value("i", i), y: .value("v", v))
+                                    .foregroundStyle(Color.brand)
+                                    .lineStyle(StrokeStyle(lineWidth: 2))
+                            }
+                        }
+                        .chartYScale(domain: domain)
+                        .chartXAxis(.hidden).chartYAxis(.hidden).frame(height: compact ? 96 : 140)
+                        // Hover (macOS) or touch-and-drag (iOS): the value at that
+                        // moment and the move since the window began — the web
+                        // hero chart's tooltip.
+                        .chartHoverTooltip(Array(view.series.indices)) { i in
+                            heroTooltip(i, series: view.series, dates: view.dates)
+                        }
                     }
                 }
             }
@@ -154,6 +212,39 @@ struct PortfolioHeroCard: View {
         .padding(compact ? 18 : 26)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(.hero)
+    }
+
+    /// 1D: a time axis over the day's whole trading session (04:00-20:00 New
+    /// York, or the backend's window), so the line fills it as the day goes
+    /// on, with pre-market and after hours on a faint neutral band.
+    @ViewBuilder
+    private func dayChart(_ view: (series: [Double], dates: [String], pct: Double?, abs: Double?),
+                          domain: ClosedRange<Double>, instants: [Date?], window w: SessionWindow) -> some View {
+        let points: [HeroInstantPoint] = zip(instants, view.series).enumerated().compactMap { i, pair in
+            guard let d = pair.0 else { return nil }
+            return HeroInstantPoint(index: i, date: d, value: pair.1)
+        }
+        Chart {
+            RectangleMark(xStart: .value("t", w.sessionStart), xEnd: .value("t", w.regularOpen))
+                .foregroundStyle(Color.ink3.opacity(0.07))
+            if w.sessionEnd > w.regularClose {
+                RectangleMark(xStart: .value("t", w.regularClose), xEnd: .value("t", w.sessionEnd))
+                    .foregroundStyle(Color.ink3.opacity(0.07))
+            }
+            ForEach(points) { p in
+                AreaMark(x: .value("t", p.date), yStart: .value("Min", domain.lowerBound), yEnd: .value("v", p.value))
+                    .foregroundStyle(Color.brand.opacity(0.06))
+                LineMark(x: .value("t", p.date), y: .value("v", p.value))
+                    .foregroundStyle(Color.brand)
+                    .lineStyle(StrokeStyle(lineWidth: 2))
+            }
+        }
+        .chartXScale(domain: w.sessionStart...w.sessionEnd)
+        .chartYScale(domain: domain)
+        .chartXAxis(.hidden).chartYAxis(.hidden).frame(height: compact ? 96 : 140)
+        .chartHoverTooltip(points.map { $0.date }) { k in
+            heroTooltip(points[k].index, series: view.series, dates: view.dates)
+        }
     }
 
     private func heroTooltip(_ i: Int, series: [Double], dates: [String]) -> ChartTooltipContent? {
