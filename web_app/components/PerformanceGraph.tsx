@@ -13,13 +13,15 @@ import {
     AreaChart,
     Area,
     Legend,
-    ReferenceLine
+    ReferenceLine,
+    ReferenceArea
 } from 'recharts';
+import { boundsForInstant, extendedRuns, sessionTicks, withLiveDailyPoint, type SessionWindow } from '@/lib/market_session';
 import PeriodSelector from './PeriodSelector';
 
 import { PerformanceData } from '../lib/api';
 import { formatCurrency, cn } from '../lib/utils';
-import { chartDay, formatCalendarDate, formatCalendarDayMonth, formatMarketTime } from '../lib/market_time';
+import { chartDay, formatCalendarDate, formatCalendarDayMonth, formatMarketTime, marketToday, DEFAULT_MARKET_TIMEZONE } from '../lib/market_time';
 
 
 
@@ -59,6 +61,12 @@ interface PerformanceGraphProps {
      *  the two readings of "today" on one screen cannot disagree. */
     dayChange?: number | null;
     dayChangePercent?: number | null;
+    /** Trading-day windows from `/market_status`: the 1D axis and the
+     *  pre-market / after-hours bands are drawn from them. */
+    sessionWindows?: SessionWindow[];
+    /** The live portfolio value while any session trades (pre-market, regular
+     *  or after hours); the daily periods end on it. Null outside sessions. */
+    liveValue?: number | null;
 }
 
 const COLORS = [
@@ -83,7 +91,9 @@ export default function PerformanceGraph({
     customToDate,
     onCustomToDateChange,
     dayChange,
-    dayChangePercent
+    dayChangePercent,
+    sessionWindows,
+    liveValue
 }: PerformanceGraphProps) {
     // const [view, setView] = useState<'return' | 'value' | 'drawdown'>('return'); // Lifted
     // const [period, setPeriod] = useState('1y'); // Lifted
@@ -134,7 +144,18 @@ export default function PerformanceGraph({
         );
     }, [data]);
 
+    // Daily periods end on the live value during any trading session. Not for
+    // the intraday periods (their last bar is already live) or a custom range
+    // that ends before today.
+    const today = marketToday(DEFAULT_MARKET_TIMEZONE);
+    const liveData = useMemo(() => {
+        if (!data || period === '1d' || period === '5d') return data;
+        if (period === 'custom' && customToDate && customToDate < today) return data;
+        return withLiveDailyPoint(data, liveValue, today);
+    }, [data, period, customToDate, liveValue, today]);
+
     const processedData = useMemo(() => {
+        const data = liveData;
         if (!data || data.length === 0) return [];
 
         // Find the first valid fx_rate to use as baseline
@@ -158,7 +179,7 @@ export default function PerformanceGraph({
                 fx_return: startFX != null && currentFX != null ? ((currentFX / startFX) - 1) * 100 : undefined
             };
         });
-    }, [data]);
+    }, [liveData]);
 
     const periodStats = useMemo(() => {
         if (!processedData || processedData.length < 2) return null;
@@ -251,97 +272,50 @@ export default function PerformanceGraph({
         return Math.min(3, Math.max(0, Math.ceil(-Math.log10(step))));
     }, [chartedData, divisor]);
 
-    const xDomain = useMemo(() => {
-        if (period === '1d' && chartedData.length > 0) {
-            // Robustly calculate 9:30 AM ET and 4:00 PM ET for the given day
-            try {
-                const firstTs = chartedData[0].timestamp;
-                // Create a date object in browser local time
-                const d = new Date(firstTs);
+    // The 1D axis is the chart day's whole trading session, 04:00 to 20:00 New
+    // York time (the close plus four hours on an early close), taken from the
+    // backend's window for that day. The line fills it as the day goes on.
+    const dayBounds = useMemo(() => {
+        if (period !== '1d' || chartedData.length === 0) return null;
+        const lastTs = chartedData[chartedData.length - 1].timestamp;
+        return typeof lastTs === 'number' ? boundsForInstant(lastTs, sessionWindows) : null;
+    }, [period, chartedData, sessionWindows]);
 
-                // Get the date string for New York (pin Gregorian calendar so Thai/Buddhist locales don't produce year 2569)
-                // Format: "MM/DD/YYYY"
-                const nyDateStr = d.toLocaleDateString("en-US", { calendar: "gregory", timeZone: "America/New_York" });
+    const xDomain = useMemo<[number, number] | ['auto', 'auto']>(
+        () => (dayBounds ? [dayBounds.start, dayBounds.end] : ['auto', 'auto']),
+        [dayBounds],
+    );
 
-                // We need to find the timestamp corresponding to 9:30 on this NY date.
-                // Since we don't have a timezone library, we can find it by iteration or offset guessing.
-                // Heuristic:
-                // 1. Parse the NY date string as UTC.
-                // 2. Add 9.5 hours to get Open, 16 hours to get Close (assuming UTC).
-                // 3. Add 4 or 5 hours (offset) to get back to UTC.
-                // Wait, simpler:
-                // Construct a string that `Date.parse` accepts as absolute ISO? No.
+    const xTicks = useMemo(() => (dayBounds ? sessionTicks(dayBounds) : undefined), [dayBounds]);
 
-                // Browser-native robust way:
-                // Create a date at Noon UTC on that day.
-                // Check its NY time. Adjust.
-
-                // Let's use the explicit "EST" fallback but logging error,
-                // AND try a secondary parsing method if NaN.
-
-                const parseWithZone = (dateStr: string, timeStr: string, zone: string) => {
-                    const s = `${dateStr} ${timeStr} ${zone}`;
-                    const ts = Date.parse(s);
-                    if (!isNaN(ts)) return ts;
-                    return NaN;
-                };
-
-                let startT = parseWithZone(nyDateStr, "09:30:00", "EST");
-                let endT = parseWithZone(nyDateStr, "16:00:00", "EST");
-
-                if (isNaN(startT)) {
-                    // Try EDT
-                    startT = parseWithZone(nyDateStr, "09:30:00", "EDT");
-                    endT = parseWithZone(nyDateStr, "16:00:00", "EDT");
-                }
-
-                // If still NaN, fallback to "Assume first point is 9:30"
-                if (isNaN(startT)) {
-                    console.warn("Investa: Failed to parse xDomain dates. Using fallback.");
-                    startT = firstTs;
-                    // 6.5 hours = 23,400,000 ms
-                    endT = startT + 23400000;
-                } else {
-                    // Double check if the parsed time is actually 9:30 in NY
-                    // because "EST" might be interpreted as fixed -0500 even if it's summer.
-                    const checkD = new Date(startT);
-                    const checkTime = checkD.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour12: false });
-                    if (!checkTime.startsWith("09:30")) {
-                        // Offset mismatch. Flip EST/EDT.
-                        // If we used EST and got 10:30, we need EDT (-1h).
-                        // If we used EDT and got 08:30, we need EST (+1h).
-                        // Actually easier: just adjust the timestamp by the diff.
-                        const [h, m] = checkTime.split(':').map(Number);
-                        const diffMinutes = (h * 60 + m) - (9 * 60 + 30);
-                        startT -= diffMinutes * 60 * 1000;
-                        endT -= diffMinutes * 60 * 1000;
-                    }
-                }
-
-                return [startT, endT];
-            } catch (e) {
-                console.error("Investa: Error calculating xDomain", e);
-                return ['auto', 'auto'];
-            }
+    // Pre-market and after hours sit on a faint neutral band, so the regular
+    // session stays easy to pick out. 1D shades the window's two ends; 5D, on a
+    // category axis, shades each run of extended-hours points.
+    const extendedBands = useMemo<Array<[number, number]>>(() => {
+        if (dayBounds) {
+            const bands: Array<[number, number]> = [[dayBounds.start, dayBounds.open]];
+            if (dayBounds.end > dayBounds.close) bands.push([dayBounds.close, dayBounds.end]);
+            return bands;
         }
-        return ['auto', 'auto'];
-    }, [period, chartedData]);
-
-    const xTicks = useMemo(() => {
-        if (period === '1d' && Array.isArray(xDomain) && typeof xDomain[0] === 'number') {
-            const start = xDomain[0] as number;
-            const end = xDomain[1] as number;
-            const ticks = [];
-            // Generate ticks every 30 minutes
-            let current = start;
-            while (current <= end) {
-                ticks.push(current);
-                current += 30 * 60 * 1000;
-            }
-            return ticks;
+        if (period === '5d') {
+            const stamps = chartedData.map(d => d.timestamp).filter((t): t is number => typeof t === 'number');
+            return extendedRuns(stamps, sessionWindows);
         }
-        return undefined;
-    }, [xDomain, period]);
+        return [];
+    }, [dayBounds, period, chartedData, sessionWindows]);
+
+    const bandElements = extendedBands.map(([x1, x2]) => (
+        <ReferenceArea
+            key={`ext-${x1}`}
+            x1={x1}
+            x2={x2}
+            ifOverflow="hidden"
+            fill="hsl(var(--muted-foreground))"
+            fillOpacity={0.07}
+            strokeOpacity={0}
+            data-testid="extended-hours-band"
+        />
+    ));
 
     // Check for valid dimensions to prevent Recharts warning
     // We can't easily check actual DOM dimensions here without a ref and another effect,
@@ -650,6 +624,7 @@ export default function PerformanceGraph({
                     {view === 'return' ? (
                         <LineChart syncId="portfolio-sync" data={chartedData} margin={{ top: 5, right: 5, left: 0, bottom: 5 }}>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
+                            {bandElements}
                             <XAxis
                                 dataKey="timestamp"
                                 domain={isContinuous ? xDomain : undefined}
@@ -735,6 +710,7 @@ export default function PerformanceGraph({
                                 </linearGradient>
                             </defs>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
+                            {bandElements}
                             <XAxis
                                 dataKey="timestamp"
                                 domain={isContinuous ? xDomain : undefined}
@@ -813,6 +789,7 @@ export default function PerformanceGraph({
                                 </linearGradient>
                             </defs>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
+                            {bandElements}
                             <XAxis
                                 dataKey="timestamp"
                                 domain={isContinuous ? xDomain : undefined}

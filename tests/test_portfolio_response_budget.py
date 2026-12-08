@@ -56,7 +56,7 @@ def portfolio(monkeypatch):
     monkeypatch.setattr(service, "get_config_manager", lambda _: manager)
     monkeypatch.setattr(routes, "get_config_manager", lambda _: manager)
     monkeypatch.setattr(service, "get_mdp", lambda: None)
-    monkeypatch.setattr(service, "is_market_open", lambda: False)
+    monkeypatch.setattr(service, "is_extended_session_open", lambda: False)
     monkeypatch.setattr(routes, "get_cached_screener_results", lambda _: {})
     monkeypatch.setattr(service, "_SUMMARY_HISTORY_WAIT_SECONDS", 0.02)
     monkeypatch.setattr(service, "_RAW_SUMMARY_WAIT_SECONDS", 0.5)

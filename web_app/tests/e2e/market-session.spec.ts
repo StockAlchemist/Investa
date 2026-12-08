@@ -67,3 +67,28 @@ for (const session of ['post', 'closed'] as const) {
         }
     });
 }
+
+// The hero's 1D chart runs over the whole trading day (04:00-20:00 New York)
+// with pre-market and after hours on a faint band.
+test('the hero 1D chart shades pre-market and after hours', async ({ page }) => {
+    await loginAsMockUser(page);
+    const windows = [{
+        date: '2026-12-08',
+        session_start: '2026-12-08T04:00:00-05:00',
+        regular_open: '2026-12-08T09:30:00-05:00',
+        regular_close: '2026-12-08T16:00:00-05:00',
+        session_end: '2026-12-08T20:00:00-05:00',
+    }];
+    await page.route(/\/api\/market_status(\/|\?|$)/, route => route.fulfill({ json: { ...STATUS.closed, windows } }));
+    await page.route(/\/api\/history(\/|\?|$)/, route => {
+        const url = new URL(route.request().url());
+        if (url.searchParams.get('period') !== '1d') return route.fallback();
+        const at = ['05:00', '08:00', '09:30', '12:00', '16:00', '18:00', '19:55'];
+        return route.fulfill({
+            json: at.map((t, i) => ({ date: `2026-12-08T${t}:00-05:00`, value: 100000 + i * 250, twr: i * 0.25 })),
+        });
+    });
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.goto('/');
+    await expect(page.locator('[data-testid="hero-extended-hours-band"]')).toHaveCount(2);
+});

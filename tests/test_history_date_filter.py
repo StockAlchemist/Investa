@@ -46,7 +46,7 @@ def fetch_history(frame, interval, recovery, monkeypatch):
         market_data, "nyse_schedule", lambda *args: pd.DataFrame({"session": [1]})
     )
     monkeypatch.setattr(
-        market_data, "get_latest_trading_date", lambda: date(2025, 1, 7)
+        market_data, "get_chart_session_date", lambda: date(2025, 1, 7)
     )
     monkeypatch.setattr(market_data, "get_est_today", lambda: date(2025, 1, 7))
     # Keep this test independent of the intraday archive and the live database.

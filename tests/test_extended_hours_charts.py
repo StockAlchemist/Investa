@@ -1,0 +1,214 @@
+"""The 1D and 5D charts follow the extended trading day, 04:00 to 20:00 New York.
+
+Since #71 the live quote and the headline Day G/L use pre-market and after-hours
+prices, while the charts kept 09:30-16:00 only, so at 08:00 New York the hero
+showed a day change its own 1D line did not. These pin the four pieces that
+make the charts agree:
+
+1. the chart day: today from 04:00 New York time, else the session just ended;
+2. `session_window`: the day's instants, early closes and holidays included,
+   which `/market_status` hands to the clients for their axes and bands;
+3. the intraday history fetch asks Yahoo for extended hours, and archives the
+   bars under their own key so regular-only bars cannot pass for a full day;
+4. the history API keeps each bar inside its own New York day's session, and
+   reads that day in New York, where a 19:30 bar is already tomorrow in UTC.
+"""
+
+import asyncio
+from datetime import date
+from unittest.mock import patch
+
+import pandas as pd
+import pytest
+
+import market_data
+import server.portfolio_service as ps
+from utils_time import get_chart_session_date, recent_session_windows, session_window
+
+NY = "America/New_York"
+
+
+def _ny(stamp: str) -> pd.Timestamp:
+    return pd.Timestamp(stamp, tz=NY)
+
+
+# --- 1. The chart day ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "now, expected",
+    [
+        ("2026-12-08 03:59", date(2026, 12, 7)),  # before the pre-market: Monday
+        ("2026-12-08 04:00", date(2026, 12, 8)),  # pre-market opens: Tuesday
+        ("2026-12-08 12:00", date(2026, 12, 8)),
+        ("2026-12-08 21:30", date(2026, 12, 8)),  # after 20:00: the session just ended
+        ("2026-12-09 02:00", date(2026, 12, 8)),  # overnight: still Tuesday
+        ("2026-12-12 11:00", date(2026, 12, 11)),  # Saturday: Friday
+        ("2026-12-25 10:00", date(2026, 12, 24)),  # Christmas: the early-close Eve
+        ("2026-12-07 03:00", date(2026, 12, 4)),  # Monday before 04:00: Friday
+    ],
+)
+def test_the_chart_day_begins_at_the_pre_market(now, expected):
+    assert get_chart_session_date(_ny(now)) == expected
+
+
+# --- 2. The session window ----------------------------------------------------
+
+
+def test_a_regular_day_runs_four_to_eight_in_new_york():
+    w = session_window(date(2026, 12, 8))
+    assert w == {
+        "date": "2026-12-08",
+        "session_start": "2026-12-08T04:00:00-05:00",
+        "regular_open": "2026-12-08T09:30:00-05:00",
+        "regular_close": "2026-12-08T16:00:00-05:00",
+        "session_end": "2026-12-08T20:00:00-05:00",
+    }
+
+
+def test_a_summer_day_carries_daylight_saving_in_its_offset():
+    w = session_window(date(2026, 7, 7))
+    assert w["session_start"] == "2026-07-07T04:00:00-04:00"
+    assert w["session_end"] == "2026-07-07T20:00:00-04:00"
+
+
+def test_an_early_close_ends_its_after_hours_at_five():
+    w = session_window(date(2026, 11, 27))
+    assert w["regular_close"] == "2026-11-27T13:00:00-05:00"
+    assert w["session_end"] == "2026-11-27T17:00:00-05:00"
+
+
+def test_a_holiday_has_no_window():
+    assert session_window(date(2026, 12, 25)) is None
+    assert session_window(date(2026, 12, 12)) is None  # Saturday
+
+
+def test_the_recent_windows_end_on_the_chart_day():
+    windows = recent_session_windows(7, now=_ny("2026-12-08 05:00"))
+    assert len(windows) == 7
+    assert windows[-1]["date"] == "2026-12-08"
+    dates = [w["date"] for w in windows]
+    assert dates == sorted(dates)
+    assert "2026-11-26" not in dates  # Thanksgiving is not a session
+
+
+# --- 3. The intraday history fetch --------------------------------------------
+
+
+def _fetch(interval, monkeypatch):
+    provider = market_data.MarketDataProvider.__new__(market_data.MarketDataProvider)
+    monkeypatch.setattr(provider, "_load_invalid_symbols_cache", lambda: {})
+    monkeypatch.setattr(provider, "_save_invalid_symbols_cache", lambda _: None)
+    monkeypatch.setattr(market_data, "_ensure_yfinance", lambda: None)
+    monkeypatch.setattr(market_data, "YFINANCE_AVAILABLE", True)
+    monkeypatch.setattr(market_data, "is_extended_session_open", lambda: True)
+    monkeypatch.setattr(
+        market_data, "nyse_schedule", lambda *args: pd.DataFrame({"session": [1]})
+    )
+    monkeypatch.setattr(
+        market_data, "get_chart_session_date", lambda: date(2026, 12, 8)
+    )
+    monkeypatch.setattr(market_data, "get_est_today", lambda: date(2026, 12, 8))
+    saved = []
+    provider.db = type(
+        "DB", (), {"upsert_intraday": lambda self, sym, df, key: saved.append(key)}
+    )()
+    calls = []
+    bars = pd.DataFrame(
+        {"Close": [100.0, 101.0]},
+        index=pd.DatetimeIndex(
+            [_ny("2026-12-08 04:05"), _ny("2026-12-08 10:00")]
+        ).tz_convert("UTC"),
+    )
+
+    def download(**kwargs):
+        calls.append(kwargs)
+        if kwargs["interval"] == "1d":
+            return pd.DataFrame(
+                {"Close": [99.0]}, index=pd.DatetimeIndex(["2026-12-08"], tz="UTC")
+            )
+        return bars
+
+    monkeypatch.setattr(market_data, "_run_isolated_fetch", download)
+    result = provider._fetch_yf_historical_data(
+        ["AAPL"], date(2026, 12, 8), date(2026, 12, 8), interval, use_cache=False
+    )
+    return result, calls, saved
+
+
+def test_intraday_history_asks_for_extended_hours(monkeypatch):
+    result, calls, saved = _fetch("5m", monkeypatch)
+    intraday = [c for c in calls if c["interval"] == "5m"]
+    assert intraday and all(c.get("prepost") is True for c in intraday)
+    # The pre-market bar survives into the series.
+    assert _ny("2026-12-08 04:05") in result["AAPL"].index
+    # Archived under the extended key, never the regular-only one.
+    assert saved == ["5m+ext"]
+
+
+def test_daily_history_does_not(monkeypatch):
+    _, calls, _ = _fetch("1d", monkeypatch)
+    assert calls and all(not c.get("prepost") for c in calls)
+
+
+# --- 4. The history API's trading-hours filter --------------------------------
+
+
+def _history(points):
+    daily_df = pd.DataFrame(
+        {"Portfolio Value": [1000.0 + i for i in range(len(points))]},
+        index=pd.DatetimeIndex([p.tz_convert("UTC") for p in points]),
+    )
+
+    async def fake_cached(**kwargs):
+        return daily_df, {}, {}, "ok"
+
+    data = (
+        pd.DataFrame({"Date": [pd.Timestamp("2020-01-01")], "Account": ["A"]}),
+        {},
+        {},
+        set(),
+        {},
+        {},
+        "/tmp/x.db",
+        1.0,
+    )
+    with (
+        patch.object(ps, "_get_historical_performance_cached", fake_cached),
+        patch.object(ps, "get_chart_session_date", return_value=date(2026, 12, 8)),
+        patch.object(ps, "get_est_today", return_value=date(2026, 12, 8)),
+    ):
+        out = asyncio.run(
+            ps._calculate_historical_performance_internal(
+                currency="USD",
+                period="1d",
+                accounts=None,
+                benchmarks=[],
+                data=data,
+                interval="5m",
+            )
+        )
+    return [pd.Timestamp(p["date"]).tz_convert(NY) for p in out]
+
+
+def test_the_1d_series_keeps_the_whole_trading_day():
+    kept = _history(
+        [
+            pd.Timestamp("2026-12-07", tz="UTC"),  # baseline: Monday's close
+            _ny("2026-12-08 03:55"),  # before the pre-market
+            _ny("2026-12-08 04:00"),
+            _ny("2026-12-08 09:30"),
+            _ny("2026-12-08 16:00"),
+            _ny("2026-12-08 19:30"),  # 00:30 UTC Wednesday: still Tuesday in New York
+            _ny("2026-12-08 20:00"),
+            _ny("2026-12-08 20:05"),  # after the after-hours
+        ]
+    )
+    intraday = [k for k in kept if k.date() == date(2026, 12, 8)]
+    assert [k.strftime("%H:%M") for k in intraday] == [
+        "04:00",
+        "09:30",
+        "16:00",
+        "19:30",
+        "20:00",
+    ]

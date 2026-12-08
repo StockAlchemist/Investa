@@ -970,10 +970,13 @@ impl<'py> Daily<'_, 'py> {
                     ("inclusive", &pystr(py, inclusive)),
                 ])?),
             )?;
-            // Market hours only, so ffill does not draw the overnight gap.
+            // Trading hours only (pre-market 04:00 to the end of after hours,
+            // 20:00), so ffill does not draw the overnight gap. An early close's
+            // after hours end at 17:00; the API trims the rest of that day to
+            // `utils_time.session_window`.
             if !active.getattr("empty")?.is_truthy()? {
                 let ny = active.call_method1("tz_convert", ("America/New_York",))?;
-                let keep = ny.call_method1("indexer_between_time", ("09:30", "16:00"))?;
+                let keep = ny.call_method1("indexer_between_time", ("04:00", "20:00"))?;
                 active = active.get_item(keep)?;
             }
             // And NYSE days only, so the anchor point is never a Sunday.

@@ -496,7 +496,10 @@ export default function AuthenticatedDashboard() {
     queryFn: ({ signal }) => fetchHistory(currency, selectedAccounts, graphPeriod, benchmarks, graphInterval, graphFromDate, graphToDate, signal),
 
     staleTime: 5 * 60 * 1000,
-    refetchInterval: isMarketOpen && (graphPeriod === '1d' || graphPeriod === '5d') ? 60000 : false,
+    // Holdings price through pre-market and after hours too, so the graph keeps
+    // up through every session: the intraday windows each minute, the daily
+    // ones (whose last point is today's live value) every five.
+    refetchInterval: !isTrading ? false : (graphPeriod === '1d' || graphPeriod === '5d') ? 60000 : 5 * 60 * 1000,
     enabled: !!user && mounted && (activeTab === 'performance' && visibleItems.includes('performanceGraph')),
   });
 
@@ -512,6 +515,7 @@ export default function AuthenticatedDashboard() {
     queryKey: portfolioKeys.history(user?.username, currency, selectedAccounts, '1d', [], '5m'),
     queryFn: ({ signal }) => fetchHistory(currency, selectedAccounts, '1d', [], '5m', undefined, undefined, signal),
     staleTime: 5 * 60 * 1000,
+    refetchInterval: isTrading ? 60000 : false,
     enabled: !!user && mounted && activeTab === 'performance' && visibleItems.includes('portfolioHero'),
   });
 
@@ -519,6 +523,7 @@ export default function AuthenticatedDashboard() {
     queryKey: portfolioKeys.history(user?.username, currency, selectedAccounts, '5d', [], '15m'),
     queryFn: ({ signal }) => fetchHistory(currency, selectedAccounts, '5d', [], '15m', undefined, undefined, signal),
     staleTime: 5 * 60 * 1000,
+    refetchInterval: isTrading ? 5 * 60 * 1000 : false,
     enabled: !!user && mounted && activeTab === 'performance' && visibleItems.includes('portfolioHero'),
   });
 
@@ -631,6 +636,8 @@ export default function AuthenticatedDashboard() {
               history={historySparklineQuery.data || []}
               historyLoading={historySparklineQuery.isFetching && !historySparklineQuery.data}
               isMarketOpen={isMarketOpen}
+              isTrading={isTrading}
+              sessionWindows={marketStatusQuery.data?.windows}
               valuationTime={lastUpdated?.getTime() ?? (summaryQuery.dataUpdatedAt || headlineQuery.dataUpdatedAt)}
               wtdHistory={historyWTDQuery.data || []}
               longHistory={perfHistoryQuery.data || []}
@@ -658,7 +665,9 @@ export default function AuthenticatedDashboard() {
                 view={graphView} onViewChange={setGraphView} data={graphData} loading={graphLoading}
                 customFromDate={graphCustomFromDate} onCustomFromDateChange={setGraphCustomFromDate}
                 customToDate={graphCustomToDate} onCustomToDateChange={setGraphCustomToDate}
-                dayChange={cardMetrics?.day_change_display ?? null} dayChangePercent={cardMetrics?.day_change_percent ?? null} />
+                dayChange={cardMetrics?.day_change_display ?? null} dayChangePercent={cardMetrics?.day_change_percent ?? null}
+                sessionWindows={marketStatusQuery.data?.windows}
+                liveValue={isTrading ? ((cardMetrics?.market_value as number | undefined) ?? null) : null} />
             )}
             <button type="button" className="my-4 rounded-control border border-border px-4 py-2 text-sm"
               aria-expanded={visibleItems.some(id => ['projection', 'riskMetrics', 'sectorContribution', 'topContributors'].includes(id))}

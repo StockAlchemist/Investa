@@ -37,6 +37,7 @@ from utils_time import (
     is_extended_session_open,
     is_market_open,
     market_session,
+    recent_session_windows,
 )
 
 try:
@@ -76,12 +77,18 @@ def get_market_status():
     - ``session``: "pre", "regular", "post" or "closed".
     - ``is_trading``: prices are moving, i.e. any session but "closed"
       (04:00-20:00 New York time on a trading day). Clients poll on this.
+    - ``windows``: the last seven trading days' windows, oldest first, each
+      ``{date, session_start, regular_open, regular_close, session_end}`` as
+      ISO instants with their offset. The last one is the day the 1D chart
+      shows (today from 04:00, else the session that just ended). Charts draw
+      their axis and the pre-market / after-hours bands from these.
     """
     session = market_session()
     return {
         "is_open": session == "regular",
         "session": session,
         "is_trading": session != "closed",
+        "windows": recent_session_windows(7),
     }
 
 
