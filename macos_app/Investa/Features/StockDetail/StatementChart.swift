@@ -197,12 +197,14 @@ struct PeriodChartMetrics {
     /// What the y labels and the trailing inset cost before any mark is drawn.
     private static let axisOverhead: CGFloat = 90
 
-    /// The room left for marks.
-    var plotWidth: CGFloat { max(0, containerWidth - Self.axisOverhead) }
+    /// The room left for marks. The y labels grow with the text, so their
+    /// share does too: at XXXL "300.00B" alone is half again as wide, and a
+    /// plot measured at the default size thinks it has room it hasn't.
+    var plotWidth: CGFloat { max(0, containerWidth - Self.axisOverhead * max(1, textScale)) }
 
     /// Roughly what one period end occupies at `.caption2`, plus the gap that
     /// keeps two of them from reading as one word.
-    private var labelWidth: CGFloat { (periodType == .quarterly ? 62 : 44) * max(1, textScale) }
+    var labelWidth: CGFloat { (periodType == .quarterly ? 62 : 44) * max(1, textScale) }
 
     /// How many period labels the axis can carry without overprinting.
     var labelCapacity: Int {
@@ -229,13 +231,45 @@ struct PeriodChartMetrics {
 
     /// Every nth entry of `values`, anchored on the newest: the right-hand end
     /// is the one a reader looks for, and it must not be the label dropped.
-    func thinned<T>(_ values: [T]) -> [T] {
+    ///
+    /// `edgeLabelsHangInward` is for an axis whose outermost labels are
+    /// anchored inside the plot rather than centred on their mark (see
+    /// `StatementChartView.edgeAnchor`). The newest label then sits wholly to
+    /// the left of its mark, so the gap to its neighbour must hold one and a
+    /// half labels, not one: at even spacing "Dec 2024" ran into "Dec 2025".
+    /// Where it can't, that neighbour is dropped — likewise the oldest
+    /// period's neighbour at the left end. The newest is always kept. If that
+    /// leaves the newest alone (a phone at an accessibility text size), the
+    /// two ends are labelled instead: both hang inward, so they fit whenever
+    /// the plot holds two labels.
+    func thinned<T>(_ values: [T], edgeLabelsHangInward: Bool = false) -> [T] {
         let capacity = labelCapacity
-        guard values.count > capacity else { return values }
-        let step = Int(ceil(Double(values.count) / Double(capacity)))
-        return values.enumerated()
-            .filter { (values.count - 1 - $0.offset) % step == 0 }
-            .map(\.element)
+        var kept = Array(values.indices)
+        if values.count > capacity {
+            let step = Int(ceil(Double(values.count) / Double(capacity)))
+            kept = kept.filter { (values.count - 1 - $0) % step == 0 }
+        }
+        if edgeLabelsHangInward, plotWidth > 0, values.count > 1 {
+            let slot = plotWidth / CGFloat(values.count)
+            let last = values.count - 1
+            func room(_ a: Int, _ b: Int) -> CGFloat { CGFloat(b - a) * slot }
+            // Centred labels need one width between their marks; each end of
+            // the pair that hangs inward wholly off its mark adds half.
+            func needed(_ a: Int, _ b: Int) -> CGFloat {
+                labelWidth * (1 + (a == 0 ? 0.5 : 0) + (b == last ? 0.5 : 0))
+            }
+            while kept.count > 1, room(kept[kept.count - 2], kept[kept.count - 1])
+                < needed(kept[kept.count - 2], kept[kept.count - 1]) {
+                kept.remove(at: kept.count - 2)
+            }
+            if kept.count > 2, kept[0] == 0, room(kept[0], kept[1]) < needed(kept[0], kept[1]) {
+                kept.removeFirst()
+            }
+            if kept.count == 1, room(0, last) >= needed(0, last) {
+                kept.insert(0, at: 0)
+            }
+        }
+        return kept.map { values[$0] }
     }
 }
 
@@ -296,7 +330,7 @@ struct StatementChartView: View {
     /// Only as many period labels as fit. A categorical x-scale draws a mark
     /// for every category it is given, so thinning has to happen here — twenty
     /// quarter labels overprint into a smear, which no font size fixes.
-    private var axisPeriods: [String] { metrics.thinned(periods) }
+    private var axisPeriods: [String] { metrics.thinned(periods, edgeLabelsHangInward: true) }
 
     private var yDomain: ClosedRange<Double>? {
         periodChartDomain(series.flatMap { $0.values.compactMap { $0 } })
@@ -368,13 +402,20 @@ struct StatementChartView: View {
         .chartLegend(.hidden)
         .modifier(BoundedYScale(domain: yDomain))
         .chartXAxis {
-            AxisMarks(values: axisPeriods) { value in
+            // The thinning is applied to the label, not to `AxisMarks(values:)`.
+            // On a categorical (String) scale Swift Charts ignores that list
+            // and labels every category: nineteen fiscal years drew as
+            // "20072008200920…" with 2024 printed over 2025 on an iPad, though
+            // the list held five. Every period keeps its mark; only the
+            // periods the metrics keep get text.
+            let labelled = Set(axisPeriods)
+            AxisMarks(values: periods) { value in
                 let iso = value.as(String.self)
                 // A label centred on the outermost category hangs half its
                 // width past the plot and is truncated there ("Jun 2…").
                 // The edge labels hang inward instead.
                 AxisValueLabel(anchor: edgeAnchor(iso)) {
-                    if let iso {
+                    if let iso, labelled.contains(iso) {
                         Text(statementPeriodLabel(iso, periodType)).appFont(.caption2).fixedSize()
                     }
                 }

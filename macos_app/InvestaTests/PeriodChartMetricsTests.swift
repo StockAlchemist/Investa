@@ -53,6 +53,59 @@ final class PeriodChartMetricsTests: XCTestCase {
         XCTAssertLessThanOrEqual(kept.count, 3)
     }
 
+    func testInwardHangingEndLabelGetsRoomFromItsNeighbour() {
+        // The iPad render: 20 quarters in a 440pt card. Evenly every fourth
+        // quarter, "Dec 2024" ran into the inward-hanging "Dec 2025".
+        let periods = (0..<20).map { "q\($0)" }
+        let m = metrics(width: 440, periods: 20)
+        let even = m.thinned(periods)
+        XCTAssertEqual(even.suffix(2), ["q15", "q19"], "plain thinning keeps the cramped neighbour")
+        let hung = m.thinned(periods, edgeLabelsHangInward: true)
+        XCTAssertEqual(hung.last, "q19", "the newest label is never the one dropped")
+        XCTAssertFalse(hung.contains("q15"))
+        XCTAssertGreaterThanOrEqual(hung.count, 2)
+    }
+
+    func testNoTwoInwardHungLabelsCollideAtAnyPhoneTextSize() {
+        // The iPhone render: at XXXL "Jun 2023" ran into "Dec 2025", and at
+        // AX2 "2015" into "2025". Every kept pair must have the room the
+        // pair's anchors need, across widths, text sizes and both periods.
+        for period in [StatementPeriod.quarterly, .annual] {
+            for count in [5, 19, 20, 76] {
+                for width in [280, 297, 329, 360, 440] {
+                    for scale in [1.0, 1.15, 1.3, 1.6, 2.0] {
+                        let m = PeriodChartMetrics(containerWidth: CGFloat(width), periodCount: count,
+                                                   periodType: period, textScale: CGFloat(scale))
+                        let kept = m.thinned(Array(0..<count), edgeLabelsHangInward: true)
+                        let where_ = "\(period) n=\(count) w=\(width) scale=\(scale): \(kept)"
+                        XCTAssertEqual(kept.last, count - 1, "newest kept — \(where_)")
+                        let slot = m.plotWidth / CGFloat(count)
+                        for (a, b) in zip(kept, kept.dropFirst()) {
+                            // Centred labels need one label width between
+                            // marks; each end that hangs inward (the oldest
+                            // and newest periods) adds half a width.
+                            let needed = m.labelWidth * (1 + (a == 0 ? 0.5 : 0) + (b == count - 1 ? 0.5 : 0))
+                            XCTAssertGreaterThanOrEqual(CGFloat(b - a) * slot, needed - 0.001, where_)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testTooNarrowForSpacedLabelsFallsBackToTheTwoEnds() {
+        // 20 quarters, a 329pt phone card at XXXL: no evenly spaced pair fits,
+        // but the oldest and newest, each hanging inward, do.
+        let m = PeriodChartMetrics(containerWidth: 329, periodCount: 20, periodType: .quarterly, textScale: 1.3)
+        XCTAssertEqual(m.thinned(Array(0..<20), edgeLabelsHangInward: true), [0, 19])
+    }
+
+    func testInwardHangingLabelsAreLeftAloneWhenThereIsRoom() {
+        // Five fiscal years on a wide card: every label fits as it is.
+        let years = ["2021", "2022", "2023", "2024", "2025"]
+        XCTAssertEqual(metrics(width: 700, periods: 5, period: .annual).thinned(years, edgeLabelsHangInward: true), years)
+    }
+
     func testThinningIsAPassthroughWhenEverythingFits() {
         let periods = ["a", "b", "c"]
         XCTAssertEqual(metrics(width: 900, periods: 3).thinned(periods), periods)
