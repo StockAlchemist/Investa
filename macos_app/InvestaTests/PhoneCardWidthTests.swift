@@ -88,7 +88,7 @@ final class PhoneCardWidthTests: XCTestCase {
     func testOverviewCardsFitPhone() throws {
         let (m, h, i) = (try metrics, try holdings, try indices)
         let cards: [(String, AnyView)] = [
-            ("hero", AnyView(PortfolioHeroCard(metrics: m, currency: "USD", longHistory: [], isMarketOpen: true))),
+            ("hero", AnyView(PortfolioHeroCard(metrics: m, currency: "USD", longHistory: [], isTrading: true))),
             ("today", AnyView(TodayStripCard(holdings: h, currency: "USD", portfolioDayPct: 1.83,
                                              indices: i, onSelectSymbol: { _ in }))),
             ("insights", AnyView(ActionableInsightsCard(holdings: h, currency: "USD"))),
