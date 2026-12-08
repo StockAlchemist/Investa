@@ -31,6 +31,7 @@ import {
 import { readView, writeView } from '@/lib/view_navigation';
 import { portfolioKeys } from '@/lib/query_keys';
 import { marketToday } from '@/lib/market_time';
+import { isTradingSession, marketSessionOf } from '@/lib/market_session';
 import type { MarketIndex } from '@/components/MarketsTab';
 import { INITIAL_VISIBLE_ITEMS, ACCENT_THEME } from '@/lib/dashboard_constants';
 import { TAB_LAYOUT_ITEMS, TAB_INITIAL_VISIBLE, TAB_SECTION_LABELS } from '@/lib/layout_registry';
@@ -360,7 +361,12 @@ export default function AuthenticatedDashboard() {
     refetchInterval: 5 * 60 * 1000,
     enabled: !!user && mounted,
   });
-  const isMarketOpen = marketStatusQuery.data?.is_open ?? false;
+  const marketSession = marketSessionOf(marketStatusQuery.data);
+  // The regular session: index quotes and the intraday history only move then.
+  const isMarketOpen = marketSession === 'regular';
+  // Pre-market, regular and after-hours (04:00-20:00 New York time): holding
+  // prices move through all three, so the portfolio keeps polling.
+  const isTrading = isTradingSession(marketSession);
 
   const indicesQuery = useQuery({
     queryKey: ['indices'],
@@ -374,7 +380,7 @@ export default function AuthenticatedDashboard() {
     queryKey: ['headline', user?.username, currency, selectedAccounts],
     queryFn: ({ signal }) => fetchHeadline(currency, selectedAccounts, signal),
     staleTime: 60 * 1000,
-    refetchInterval: (query) => query.state.data?.freshness?.refreshing ? 2000 : (isMarketOpen && ['performance', 'allocation', 'markets'].includes(activeTab) ? 60 * 1000 : false),
+    refetchInterval: (query) => query.state.data?.freshness?.refreshing ? 2000 : (isTrading && ['performance', 'allocation', 'markets'].includes(activeTab) ? 60 * 1000 : false),
 
     enabled: !!user && mounted,
   });
@@ -383,7 +389,7 @@ export default function AuthenticatedDashboard() {
     queryKey: ['summary', user?.username, currency, selectedAccounts, showClosed],
     queryFn: ({ signal }) => fetchSummary(currency, selectedAccounts, showClosed, signal),
     staleTime: 5 * 60 * 1000,
-    refetchInterval: (query) => query.state.data?.freshness?.refreshing ? 2000 : (isMarketOpen && ['performance', 'allocation', 'markets'].includes(activeTab) ? 60 * 1000 : false),
+    refetchInterval: (query) => query.state.data?.freshness?.refreshing ? 2000 : (isTrading && ['performance', 'allocation', 'markets'].includes(activeTab) ? 60 * 1000 : false),
 
     enabled: !!user && mounted,
   });
@@ -396,7 +402,7 @@ export default function AuthenticatedDashboard() {
     // this screen — the holdings table, the day's gainers and losers, the
     // heatmap — comes from here, and without a poll they sat on whatever the
     // session opened with until the tab lost and regained focus.
-    refetchInterval: isMarketOpen && ['performance', 'allocation', 'markets'].includes(activeTab) ? 60 * 1000 : false,
+    refetchInterval: isTrading && ['performance', 'allocation', 'markets'].includes(activeTab) ? 60 * 1000 : false,
 
     enabled: !!user && mounted,
   });
@@ -893,6 +899,7 @@ export default function AuthenticatedDashboard() {
           onVisibleItemsChange={(items) => setTabVisible(activeTab, items)}
           onResetLayout={() => setTabVisible(activeTab, [...(TAB_INITIAL_VISIBLE[activeTab] ?? [])])}
           isMarketOpen={isMarketOpen}
+          marketSession={marketSession}
           lastUpdated={lastUpdated}
           isRefreshing={cardRefreshing}
           onRefresh={() => { void queryClient.refetchQueries({ type: 'active' }); }}
@@ -920,6 +927,7 @@ export default function AuthenticatedDashboard() {
           isFetching={cardRefreshing}
           onIndexClick={() => { setIndexGraphFocus(null); setIsIndexGraphModalOpen(true); }}
           isMarketOpen={isMarketOpen}
+          marketSession={marketSession}
           lastUpdated={lastUpdated}
           marketValue={(cardMetrics?.market_value as number | undefined) ?? null}
           dayChangePct={(cardMetrics?.day_change_percent as number | undefined) ?? null}

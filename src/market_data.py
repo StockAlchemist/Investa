@@ -11,6 +11,7 @@ from utils_time import (
     get_est_now,
     get_est_today,
     get_latest_trading_date,
+    is_extended_session_open,
     is_market_open,
     nyse_schedule,
 )  # Added for holiday/timezone awareness
@@ -284,9 +285,10 @@ def _quote_entry_age(entry: dict, now_utc: datetime) -> Optional[timedelta]:
     return now_utc - ts
 
 
-# How long a fetched set of quotes stays usable. One minute while the session is
-# running so the portfolio tracks the tape; an hour once it has closed, when the
-# numbers cannot move.
+# How long a fetched set of quotes stays usable. One minute while prices are
+# moving — the regular session and the pre-market and after-hours sessions
+# around it, 04:00 to 20:00 New York time — so the portfolio tracks the tape;
+# an hour once it has closed, when the numbers cannot move.
 QUOTE_CACHE_TTL_OPEN_SECONDS = 60
 QUOTE_CACHE_TTL_CLOSED_SECONDS = 3600
 
@@ -295,7 +297,7 @@ def _quote_cache_ttl_seconds() -> int:
     """Freshness window for a cached quote set, for the market state right now."""
     return (
         QUOTE_CACHE_TTL_OPEN_SECONDS
-        if is_market_open()
+        if is_extended_session_open()
         else QUOTE_CACHE_TTL_CLOSED_SECONDS
     )
 
@@ -2762,11 +2764,18 @@ class MarketDataProvider:
                 # This gives us the very latest traded price (Close of last minute bar).
                 # Much faster than 50 HTTP requests for fast_info.
                 # Use isolated fetch for 1m intraday data
+                # prepost: pre-market and after-hours bars too, so the price
+                # keeps moving from 04:00 to 20:00 New York time. A pre-market
+                # bar is dated the session it opens, so the rule below measures
+                # it against the last regular close; an after-hours bar is dated
+                # the session it follows, so it is measured against that
+                # session's previous close, like the regular price it extends.
                 df_rt = _run_isolated_fetch(
                     list(yf_symbols_to_fetch),
                     period="1d",
                     interval="1m",
                     task="history",
+                    prepost=True,
                 )
 
                 if not df_rt.empty:

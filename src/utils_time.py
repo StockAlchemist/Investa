@@ -214,6 +214,60 @@ def is_market_open() -> bool:
         return market_open <= now_est <= market_close
 
 
+# The extended session Yahoo quotes: pre-market from 04:00 New York time to the
+# open, after-hours from the close for four hours (20:00 on a full day, 17:00
+# after a 13:00 early close). The exchanges' overnight session (20:00/21:00 to
+# 04:00, live since 6 Dec 2026) is not here: Yahoo serves no prices for it.
+PRE_MARKET_START_HOUR = 4
+AFTER_HOURS_LENGTH = timedelta(hours=4)
+
+MARKET_SESSIONS = ("pre", "regular", "post", "closed")
+
+
+def market_session(now: pd.Timestamp | None = None) -> str:
+    """
+    Which part of the US trading day it is: "pre", "regular", "post" or "closed".
+
+    "regular" is exactly `is_market_open()`'s window (both ends inclusive).
+    "pre" and "post" exist only on NYSE trading days, so a holiday or a
+    weekend is "closed" all day. `now` is for tests; it defaults to the
+    market clock.
+    """
+    now_est = (
+        get_est_now() if now is None else pd.Timestamp(now).tz_convert("America/New_York")
+    )
+    today = now_est.date()
+    pre_start = now_est.replace(
+        hour=PRE_MARKET_START_HOUR, minute=0, second=0, microsecond=0
+    )
+    try:
+        schedule = _cached_schedule(get_nyse_calendar(), start_date=today, end_date=today)
+        if schedule.empty:
+            return "closed"
+        row = schedule.iloc[0]
+        market_open = row.market_open.tz_convert("America/New_York")
+        market_close = row.market_close.tz_convert("America/New_York")
+    except Exception as e:
+        logging.warning(f"Error checking market session in utils_time: {e}")
+        if now_est.weekday() >= 5:
+            return "closed"
+        market_open = now_est.replace(hour=9, minute=30, second=0, microsecond=0)
+        market_close = now_est.replace(hour=16, minute=0, second=0, microsecond=0)
+
+    if market_open <= now_est <= market_close:
+        return "regular"
+    if pre_start <= now_est < market_open:
+        return "pre"
+    if market_close < now_est < market_close + AFTER_HOURS_LENGTH:
+        return "post"
+    return "closed"
+
+
+def is_extended_session_open(now: pd.Timestamp | None = None) -> bool:
+    """True from 04:00 to 20:00 New York time on a trading day: when prices move."""
+    return market_session(now) != "closed"
+
+
 def is_tradable_day(dt: date | datetime | pd.Timestamp) -> bool:
     """
     Checks if a given date is a valid trading day on the NYSE.

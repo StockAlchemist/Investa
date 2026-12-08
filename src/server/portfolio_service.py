@@ -42,7 +42,12 @@ from server.route_utils import (
     get_mdp,
 )
 from server.routes.market import clear_market_history_cache
-from utils_time import get_est_today, get_latest_trading_date, is_market_open
+from utils_time import (
+    get_est_today,
+    get_latest_trading_date,
+    is_extended_session_open,
+    is_market_open,
+)
 
 _PRECALC_POOL = ThreadPoolExecutor(max_workers=2)
 _PRECALC_IN_FLIGHT: set = set()
@@ -665,8 +670,10 @@ async def _compute_raw_summary(
 
     accounts_key = tuple(sorted(include_accounts)) if include_accounts else "ALL"
     # Freshness is tracked by SWRCache, so the key carries no time bucket; a
-    # transaction write changes db_mtime, which evicts via a new key.
-    cache_ttl_seconds = 60 if is_market_open() else 300
+    # transaction write changes db_mtime, which evicts via a new key. One
+    # minute while quotes move (04:00-20:00 New York time, pre-market and
+    # after-hours included), five once they cannot.
+    cache_ttl_seconds = 60 if is_extended_session_open() else 300
     raw_key = (
         currency,
         accounts_key,
@@ -803,11 +810,12 @@ async def _calculate_portfolio_summary_internal(
     # Create a unique key for this request configuration + data state
     accounts_key = tuple(sorted(include_accounts)) if include_accounts else "ALL"
 
-    # PERF FIX (BN-03): Adaptive cache TTL — 60s during market hours, 300s after hours.
+    # PERF FIX (BN-03): Adaptive cache TTL — 60s while quotes move (the regular
+    # session plus pre-market and after-hours), 300s once they cannot.
     # The previous 5-second bucket caused near-constant recalculation, even though the
     # frontend only refetches every 60s (market open) or 5min (staleTime).
     # Cache invalidation on data changes is handled by db_mtime in the key.
-    cache_ttl_seconds = 60 if is_market_open() else 300
+    cache_ttl_seconds = 60 if is_extended_session_open() else 300
     time_key = int(time.time() / cache_ttl_seconds)
 
     cache_key = (

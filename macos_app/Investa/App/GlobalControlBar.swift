@@ -157,20 +157,42 @@ struct GlobalControlBar<Trailing: View>: View {
         }
     }
 
-    /// "Live" / "Closed" market-status pill (mirrors the web header badge).
+    /// "Live" / "Pre-market" / "After hours" / "Closed" market-status pill
+    /// (mirrors the web header badge). The extended sessions take the caution
+    /// colour: prices move, but on thinner trading than the regular session.
     /// Shown only in the regular (macOS/iPad) bar, matching the web's hide-on-small.
     @ViewBuilder private var marketStatusBadge: some View {
-        if let open = appState.marketIsOpen {
+        if let session = appState.marketSession {
             HStack(spacing: 5) {
                 Image(systemName: "circle.fill")
                     .appFont(.system(size: 7))
-                    .symbolEffect(.pulse, options: .repeating, isActive: open)
-                Text(open ? "LIVE" : "CLOSED")
+                    .symbolEffect(.pulse, options: .repeating, isActive: session.isTrading)
+                Text(session.label)
                     .appFont(.system(size: 11, weight: .bold)).tracking(0.5)
+                    .lineLimit(1)
+                    .fixedSize()
             }
-            .foregroundStyle(open ? Color.up : .secondary)
+            .foregroundStyle(Self.sessionInk(session))
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background((open ? Color.up : Color.secondary).opacity(0.12), in: Capsule())
+            .background(Self.sessionTint(session), in: Capsule())
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(session.accessibilityLabel)
+        }
+    }
+
+    private static func sessionInk(_ session: MarketSession) -> Color {
+        switch session {
+        case .regular: return .up
+        case .pre, .post: return .warn
+        case .closed: return .secondary
+        }
+    }
+
+    private static func sessionTint(_ session: MarketSession) -> Color {
+        switch session {
+        case .regular: return .upTint
+        case .pre, .post: return .warnTint
+        case .closed: return Color.secondary.opacity(0.12)
         }
     }
 
@@ -184,22 +206,24 @@ struct GlobalControlBar<Trailing: View>: View {
     }
 
     /// Space-saving market status for the compact (iPhone/iPad) bar: a colored
-    /// dot (green pulse when open, muted when closed) + the last-updated time.
-    /// The dot color conveys open/closed without the "LIVE/CLOSED" word.
+    /// dot (green pulse when open, caution pulse in pre-market and after hours,
+    /// muted when closed) + the last-updated time. The dot color conveys the
+    /// session without the word; VoiceOver reads it.
     @ViewBuilder private var marketStatusCompact: some View {
-        if let open = appState.marketIsOpen {
+        if let session = appState.marketSession {
             HStack(spacing: 4) {
                 Image(systemName: "circle.fill")
                     .appFont(.system(size: 7))
-                    .symbolEffect(.pulse, options: .repeating, isActive: open)
-                    .foregroundStyle(open ? Color.up : .secondary)
+                    .symbolEffect(.pulse, options: .repeating, isActive: session.isTrading)
+                    .foregroundStyle(Self.sessionInk(session))
                 if let ts = appState.lastUpdated {
                     Text(ts.formatted(date: .omitted, time: .shortened))
                         .appFont(.system(size: 11, weight: .medium)).monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
             }
-            .accessibilityLabel(open ? "Market open" : "Market closed")
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(session.accessibilityLabel)
             .fixedSize()
         }
     }

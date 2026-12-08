@@ -1,5 +1,6 @@
 import { apiClient } from '../src/api/client';
 import { submissionKey } from './submission_keys';
+import type { MarketStatus } from './market_session';
 
 const getApiBaseUrl = () => {
     if (process.env.NEXT_PUBLIC_API_URL) {
@@ -291,10 +292,10 @@ export async function fetchSummary(currency: string = 'USD', accounts?: string[]
     return data as unknown as PortfolioSummary;
 }
 
-export async function fetchMarketStatus(): Promise<{ is_open: boolean }> {
+export async function fetchMarketStatus(): Promise<MarketStatus> {
     const { data, error } = await apiClient.GET("/api/market_status");
     if (error) throw new Error('Failed to fetch market status');
-    return data as unknown as { is_open: boolean };
+    return data as unknown as MarketStatus;
 }
 
 // Header index quotes (Dow / Nasdaq / S&P), served off the /summary critical

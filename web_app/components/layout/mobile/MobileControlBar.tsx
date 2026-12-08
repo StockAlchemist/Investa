@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils';
 import { StockSearchBar } from '@/components/StockSearchBar';
 import { defaultServerName, switchToServer, useServerChoices } from '@/lib/servers';
 import { MobileMenu, MenuRow, MenuToggleRow, MenuSectionHeader, MenuDivider } from './MobileMenu';
+import { marketSessionA11y, marketSessionLabel, type MarketSession } from '@/lib/market_session';
 
 interface LayoutItem { id: string; title: string; group?: string }
 
@@ -49,6 +50,8 @@ interface MobileControlBarProps {
   onVisibleItemsChange: (items: string[]) => void;
   onResetLayout?: () => void;
   isMarketOpen?: boolean;
+  /** Pre-market / regular / after-hours / closed; falls back to isMarketOpen. */
+  marketSession?: MarketSession;
   lastUpdated?: Date | null;
   isRefreshing?: boolean;
   onRefresh: () => void;
@@ -65,8 +68,10 @@ export function MobileControlBar({
   availableAccounts, selectedAccounts, onAccountsChange, accountGroups = {}, accountGroupOrder = [], closedAccounts = [],
   showClosed, onShowClosedChange,
   layoutItems, layoutSectionTitle, visibleItems, onVisibleItemsChange, onResetLayout,
-  isMarketOpen, lastUpdated, isRefreshing, onRefresh, onOpenSettings,
+  isMarketOpen, marketSession, lastUpdated, isRefreshing, onRefresh, onOpenSettings,
 }: MobileControlBarProps) {
+  const session: MarketSession | undefined =
+    marketSession ?? (isMarketOpen === undefined ? undefined : isMarketOpen ? 'regular' : 'closed');
   const [searchActive, setSearchActive] = useState(false);
 
   // Open accounts first, then closed, each alphabetical — the native ordering,
@@ -240,16 +245,20 @@ export function MobileControlBar({
               </button>
             </div>
 
-            {/* Market status: a coloured dot carries open/closed without the
-                word, then the time the data was last refreshed. */}
-            {isMarketOpen !== undefined && (
+            {/* Market status: a coloured dot carries the session without the
+                word (green regular, amber pre-market or after-hours, grey
+                closed), then the time the data was last refreshed. */}
+            {session !== undefined && (
               <div
                 className="flex shrink-0 items-center gap-1"
-                aria-label={isMarketOpen ? 'Market open' : 'Market closed'}
+                aria-label={marketSessionA11y(session)}
+                title={marketSessionLabel(session)}
               >
                 <span className={cn(
                   'h-[7px] w-[7px] rounded-full',
-                  isMarketOpen ? 'animate-pulse bg-up' : 'bg-muted-foreground/60',
+                  session === 'regular' ? 'animate-pulse bg-up'
+                    : session === 'closed' ? 'bg-muted-foreground/60'
+                    : 'animate-pulse bg-warn',
                 )} />
                 {lastUpdated && (
                   <span className="text-[11px] font-medium tabular-nums text-muted-foreground">

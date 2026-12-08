@@ -9,6 +9,7 @@ import CurrencySelector from '@/components/CurrencySelector';
 import ServerSelector from '@/components/ServerSelector';
 import { StockSearchBar } from '@/components/StockSearchBar';
 import { navLabel } from '@/lib/navigation';
+import { marketSessionLabel, type MarketSession } from '@/lib/market_session';
 
 const MarketIndicesBox  = dynamic(() => import('@/components/MarketIndicesBox'),  { ssr: false });
 const LayoutConfigurator = dynamic(() => import('@/components/LayoutConfigurator'));
@@ -37,6 +38,8 @@ interface PageHeaderProps {
   isFetching?: boolean;
   onIndexClick?: () => void;
   isMarketOpen?: boolean;
+  /** Pre-market / regular / after-hours / closed; falls back to isMarketOpen. */
+  marketSession?: MarketSession;
   lastUpdated?: Date | null;
   marketValue?: number | null;
   dayChangePct?: number | null;
@@ -64,6 +67,7 @@ export function PageHeader({
   isFetching,
   onIndexClick,
   isMarketOpen,
+  marketSession,
   lastUpdated,
   marketValue,
   dayChangePct,
@@ -71,6 +75,8 @@ export function PageHeader({
   onShowClosedChange,
 }: PageHeaderProps) {
   const hasKpi = marketValue != null;
+  const session: MarketSession | undefined =
+    marketSession ?? (isMarketOpen === undefined ? undefined : isMarketOpen ? 'regular' : 'closed');
   const dayPositive = (dayChangePct ?? 0) >= 0;
 
   return (
@@ -118,20 +124,27 @@ export function PageHeader({
       )}
 
       {/* ── Market status + last updated ── */}
-      {(isMarketOpen !== undefined || lastUpdated) && (
+      {(session !== undefined || lastUpdated) && (
         <>
           <span className="hidden 2xl:block w-px h-5 bg-border/70" />
           <div className="hidden 2xl:flex items-center gap-2 shrink-0">
-            {isMarketOpen !== undefined && (
-              <span className={cn(
-                'flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-md',
-                isMarketOpen ? 'text-up bg-up-tint' : 'text-muted-foreground bg-muted',
-              )}>
+            {session !== undefined && (
+              <span
+                data-testid="market-session-badge"
+                className={cn(
+                  'flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-md whitespace-nowrap',
+                  session === 'regular' ? 'text-up bg-up-tint'
+                    : session === 'closed' ? 'text-muted-foreground bg-muted'
+                    : 'text-warn-ink bg-warn-tint',
+                )}
+              >
                 <span className={cn(
                   'w-1.5 h-1.5 rounded-full',
-                  isMarketOpen ? 'bg-up' : 'bg-muted-foreground/50',
+                  session === 'regular' ? 'bg-up'
+                    : session === 'closed' ? 'bg-muted-foreground/50'
+                    : 'bg-warn',
                 )} />
-                {isMarketOpen ? 'Live' : 'Closed'}
+                {marketSessionLabel(session)}
               </span>
             )}
             {lastUpdated && (
