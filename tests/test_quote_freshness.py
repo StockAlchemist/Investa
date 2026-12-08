@@ -189,6 +189,10 @@ def _counting_quotes(provider, daily_df, intraday_df, market_open: bool):
     with (
         patch.object(market_data, "_run_isolated_fetch", side_effect=fake_fetch),
         patch.object(market_data, "is_market_open", return_value=market_open),
+        # The quote window follows the extended session (04:00-20:00 ET).
+        patch.object(
+            market_data, "is_extended_session_open", return_value=market_open
+        ),
     ):
         quotes, _fx, _fx_prev, err, _warn = provider.get_current_quotes(
             ["AAPL"], {"USD"}, {}, set()

@@ -81,8 +81,11 @@ final class AppState: ObservableObject {
 
     /// Global market indices for the app title bar strip.
     @Published var indices: [IndexQuote] = []
-    /// Whether the US market is currently open (nil until first fetch).
+    /// Whether the US regular session (09:30-16:00 ET) is open (nil until first fetch).
     @Published var marketIsOpen: Bool? = nil
+    /// The current trading session, including pre-market and after hours
+    /// (nil until first fetch). Quotes move whenever this is not `.closed`.
+    @Published var marketSession: MarketSession? = nil
     /// When the global market data (indices / market status) was last fetched.
     @Published var lastUpdated: Date? = nil
     /// Total portfolio value + day change shown beside the section title in the
@@ -373,15 +376,17 @@ final class AppState: ObservableObject {
             print("Failed to fetch indices: \(error)")
         }
         if let status: MarketStatusResponse = try? await api.get("/market_status") {
-            marketIsOpen = status.is_open
+            marketIsOpen = status.isOpen
+            marketSession = status.session
         }
     }
 
-    // MARK: - Auto-refresh while the market is open
+    // MARK: - Auto-refresh while the market is trading
 
     /// Enable/disable the background poll (call with `true` when the app is
     /// foregrounded, `false` when backgrounded). While running it refreshes
-    /// market data + the active tab every 60s, but only when the market is open.
+    /// market data + the active tab every 60s, but only while a session is trading
+    /// (pre-market, regular or after hours: 04:00-20:00 ET).
     func setAutoRefresh(_ enabled: Bool) {
         autoRefreshTask?.cancel()
         guard enabled else { autoRefreshTask = nil; return }
@@ -389,7 +394,7 @@ final class AppState: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: self?.autoRefreshInterval ?? 60_000_000_000)
                 guard let self, !Task.isCancelled else { return }
-                if self.marketIsOpen == true {
+                if self.marketSession?.isTrading == true {
                     // `loadSettings` (run by this notification's own handler)
                     // ends in `fetchIndices()`, so fetching here as well would
                     // hit /indices and /market_status twice per tick.
@@ -398,9 +403,4 @@ final class AppState: ObservableObject {
             }
         }
     }
-}
-
-/// `GET /market_status` → `{ "is_open": bool }`.
-private struct MarketStatusResponse: Decodable, Sendable {
-    let is_open: Bool
 }

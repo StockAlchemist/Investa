@@ -104,7 +104,13 @@ export interface paths {
         };
         /**
          * Get Market Status
-         * @description Returns whether the US stock market is currently open.
+         * @description The US market's state right now.
+         *
+         *     - ``is_open``: the regular session (09:30-16:00 New York time). Unchanged
+         *       meaning, so older clients keep working.
+         *     - ``session``: "pre", "regular", "post" or "closed".
+         *     - ``is_trading``: prices are moving, i.e. any session but "closed"
+         *       (04:00-20:00 New York time on a trading day). Clients poll on this.
          */
         get: operations["get_market_status_api_market_status_get"];
         put?: never;
@@ -1751,7 +1757,13 @@ export interface paths {
         };
         /**
          * Get Market Status
-         * @description Returns whether the US stock market is currently open.
+         * @description The US market's state right now.
+         *
+         *     - ``is_open``: the regular session (09:30-16:00 New York time). Unchanged
+         *       meaning, so older clients keep working.
+         *     - ``session``: "pre", "regular", "post" or "closed".
+         *     - ``is_trading``: prices are moving, i.e. any session but "closed"
+         *       (04:00-20:00 New York time on a trading day). Clients poll on this.
          */
         get: operations["get_market_status_market_status_get"];
         put?: never;

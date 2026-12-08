@@ -32,7 +32,12 @@ from server.dependencies import (
     get_user_db_connection,
 )
 from server.route_utils import SWRCache, _lru_get, _lru_put, clean_nans, get_mdp
-from utils_time import get_est_today, is_market_open
+from utils_time import (
+    get_est_today,
+    is_extended_session_open,
+    is_market_open,
+    market_session,
+)
 
 try:
     from financial_ratios import (
@@ -64,9 +69,20 @@ def clear_market_history_cache():
 @router.get("/market_status")
 def get_market_status():
     """
-    Returns whether the US stock market is currently open.
+    The US market's state right now.
+
+    - ``is_open``: the regular session (09:30-16:00 New York time). Unchanged
+      meaning, so older clients keep working.
+    - ``session``: "pre", "regular", "post" or "closed".
+    - ``is_trading``: prices are moving, i.e. any session but "closed"
+      (04:00-20:00 New York time on a trading day). Clients poll on this.
     """
-    return {"is_open": is_market_open()}
+    session = market_session()
+    return {
+        "is_open": session == "regular",
+        "session": session,
+        "is_trading": session != "closed",
+    }
 
 
 @router.get("/indices")
@@ -786,9 +802,7 @@ def get_fundamentals_endpoint(
                 if _ts_str:
                     try:
                         _ts = datetime.fromisoformat(_ts_str)
-                        from utils_time import is_market_open
-
-                        _ttl_min = 5 if is_market_open() else 240
+                        _ttl_min = 5 if is_extended_session_open() else 240
                         if datetime.now(timezone.utc) - _ts < timedelta(
                             minutes=_ttl_min
                         ):

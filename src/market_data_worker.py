@@ -444,7 +444,9 @@ def fetch_earnings_dates(symbol, output_file, limit=24):
         return {"status": "error", "message": str(e)}
 
 
-def fetch_data(symbols, start_date, end_date, interval, output_file, period=None):
+def fetch_data(
+    symbols, start_date, end_date, interval, output_file, period=None, prepost=False
+):
     try:
         import yfinance as yf  # Lazy import
         import pandas as pd  # Lazy import
@@ -472,6 +474,9 @@ def fetch_data(symbols, start_date, end_date, interval, output_file, period=None
                 # separate column for benchmark/TWR consumers that need it.
                 auto_adjust=False,
                 actions=True,
+                # Pre-market and after-hours bars, asked for by the live quote
+                # path only. Everything else keeps the regular session.
+                prepost=prepost,
                 timeout=30,
                 threads=1,
             )
@@ -498,6 +503,9 @@ def fetch_data(symbols, start_date, end_date, interval, output_file, period=None
                 # separate column for benchmark/TWR consumers that need it.
                 auto_adjust=False,
                 actions=True,
+                # Pre-market and after-hours bars, asked for by the live quote
+                # path only. Everything else keeps the regular session.
+                prepost=prepost,
                 timeout=30,
                 threads=1,
             )
@@ -556,8 +564,13 @@ def fetch_data(symbols, start_date, end_date, interval, output_file, period=None
 
                 # 1. Intra-day Time Filter (only for short intervals)
                 if interval in ["1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h"]:
-                    # Filter for market hours (09:30 - 16:15) using NY-localized index
-                    df_filtered_est = df_est.between_time("09:30", "16:15")
+                    # Filter for market hours (09:30 - 16:15) using NY-localized
+                    # index. A prepost fetch keeps the extended session instead,
+                    # 04:00 - 20:00: pre-market, regular and after-hours.
+                    session_start, session_end = (
+                        ("04:00", "20:00") if prepost else ("09:30", "16:15")
+                    )
+                    df_filtered_est = df_est.between_time(session_start, session_end)
                     if not df_filtered_est.empty:
                         # Build a positional boolean mask (same length as df_est/data)
                         # to avoid tz_convert(None) issues when data.index.tz is naive
@@ -567,12 +580,12 @@ def fetch_data(symbols, start_date, end_date, interval, output_file, period=None
                         ]  # Apply positionally - safe as lengths match
                         df_est = df_est.loc[time_mask]  # Keep df_est in sync
                         log(
-                            f"Time-Filtered (NY 09:30-16:15): {original_len} -> {len(data)}."
+                            f"Time-Filtered (NY {session_start}-{session_end}): {original_len} -> {len(data)}."
                         )
                     else:
                         data = pd.DataFrame()  # Became empty
                         log(
-                            f"Time-Filtered (NY 09:30-16:15): {original_len} -> 0 (EMPTY)"
+                            f"Time-Filtered (NY {session_start}-{session_end}): {original_len} -> 0 (EMPTY)"
                         )
 
                 # 2. Date Mask Filter (for all intervals)
@@ -704,7 +717,15 @@ def process_request(request):
             symbols[0], output_file, limit=request.get("limit", 24)
         )
     else:
-        return fetch_data(symbols, start, end, interval, output_file, period=period)
+        return fetch_data(
+            symbols,
+            start,
+            end,
+            interval,
+            output_file,
+            period=period,
+            prepost=bool(request.get("prepost", False)),
+        )
 
 
 def serve_loop():
