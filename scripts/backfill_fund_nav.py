@@ -47,7 +47,7 @@ from fund_nav_sync import (  # noqa: E402
     PVD_SUB_POLICIES,
     TALIS_FUND_CODES,
     discover_fund_codes,
-    fetch_talis,
+    talis_after,
 )
 
 
@@ -154,8 +154,8 @@ def main() -> int:
                 print(f"  {'':16}    candidates: {', '.join(match.candidates[:10])}")
         if code.upper() in TALIS_FUND_CODES:
             print(
-                f"  {'':16}    falls back to Talis NAV page "
-                f"p_fund_code={TALIS_FUND_CODES[code.upper()]} if the SEC has no NAVs"
+                f"  {'':16}    Talis NAV page p_fund_code="
+                f"{TALIS_FUND_CODES[code.upper()]} fills dates past the SEC's newest NAV"
             )
 
     # A PVD skip is a decision, not a failure — don't send the reader off to
@@ -188,7 +188,6 @@ def main() -> int:
             continue
         print(f"  {code:16} ", end="", flush=True)
         rows = []
-        source = "sec_th"
         if match:
             try:
                 rows = provider.fetch_nav(
@@ -203,21 +202,26 @@ def main() -> int:
                     failures.append(code)
                     continue
 
-        # The SEC lists some funds without publishing their NAVs; for those
-        # the fund house's own page is the source (TALIS_FUND_CODES).
-        if not rows and talis_backed:
-            rows = fetch_talis(code, start, end)
-            source = "talis"
+        # The fund house's page fills dates past the SEC's newest NAV, which
+        # runs about two weeks late (TALIS_FUND_CODES).
+        talis_rows = talis_after(code, rows, start, end) if talis_backed else []
 
-        if not rows:
+        if not rows and not talis_rows:
             print("no NAVs returned for this window")
             continue
 
-        written = db.upsert_fund_nav(
-            code, [(r["date"], r["nav"]) for r in rows], source=source
-        )
-        total_written += written
-        print(f"{written} NAVs from {source}, {rows[0]['date']} .. {rows[-1]['date']}")
+        notes = []
+        for source, batch in (("sec_th", rows), ("talis", talis_rows)):
+            if not batch:
+                continue
+            written = db.upsert_fund_nav(
+                code, [(r["date"], r["nav"]) for r in batch], source=source
+            )
+            total_written += written
+            notes.append(
+                f"{written} from {source} {batch[0]['date']} .. {batch[-1]['date']}"
+            )
+        print("; ".join(notes))
 
     print(f"\nWrote {total_written} NAV rows.")
     if failures:

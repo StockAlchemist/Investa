@@ -60,17 +60,18 @@ FUND_CODE_ALIASES = {
     "SCBRCTECH": "SCBRMCTECH",
 }
 
-# Funds the SEC lists but publishes no NAVs for, read instead from the fund
-# house's own NAV page. Keyed by local code; the value is Talis Asset
+# Funds whose fund house publishes NAVs on its own page sooner than the SEC
+# does (or when the SEC does not), read from that page. Keyed by local code; the value is Talis Asset
 # Management's numeric fund code, which is what its pages take. Its fund list
 # carries no abbreviations, so the mapping is declared here, like the aliases
 # above, rather than guessed from names.
 #
-# The SEC stays the first choice: if it starts publishing one of these, its
-# rows are used and this entry simply stops being reached.
+# The SEC stays the first choice: Talis fills only dates past the SEC's newest
+# NAV, and the SEC's rows replace them once it publishes those dates.
 TALIS_FUND_CODES = {
-    # Talis US Equity 500 RMF. SEC project M1027_2568 resolves, but its NAV
-    # endpoint returned no rows for any window as of 09 Dec 2026.
+    # Talis US Equity 500 RMF, SEC project M1027_2568. On 10 Dec 2026 the SEC's
+    # newest NAV was 25 Nov; Talis had through 08 Dec, matching the SEC on all
+    # 224 shared dates.
     "TLUS500RMF": "40052",
 }
 
@@ -178,6 +179,31 @@ def fetch_talis(
         return []
 
 
+def talis_after(
+    code: str,
+    sec_rows: List[Dict[str, Any]],
+    start: date,
+    end: date,
+    talis: Optional[TalisNavProvider] = None,
+) -> List[Dict[str, Any]]:
+    """Talis NAVs for the dates past the SEC's newest row (all of them if none).
+
+    The SEC publishes about two weeks late — on 10 Dec 2026 its newest NAV for
+    every fund held was 25-26 Nov, while Talis already had 08 Dec — and its
+    figures matched Talis's on every one of TLUS500RMF's 224 shared dates. So
+    Talis fills only the tail the SEC has not reached, and the SEC's own rows
+    replace those dates once it publishes them. Funds without a Talis code
+    get nothing here.
+    """
+    if code.upper() not in TALIS_FUND_CODES:
+        return []
+    rows = fetch_talis(code, start, end, talis)
+    if not sec_rows:
+        return rows
+    newest = max(r["date"] for r in sec_rows)
+    return [r for r in rows if r["date"] > newest]
+
+
 def top_up(
     codes: Optional[List[str]] = None,
     lookback_days: int = TOP_UP_LOOKBACK_DAYS,
@@ -193,9 +219,9 @@ def top_up(
     background worker is the backfill script's job, and doing it here would
     make a routine tick take minutes.
 
-    The SEC is asked first. A fund in TALIS_FUND_CODES that the SEC gives no
-    rows for (unresolved, empty, failed, or no key configured) is read from
-    Talis's own NAV page instead.
+    The SEC is asked first. For a fund in TALIS_FUND_CODES, Talis's own NAV
+    page supplies the dates after the SEC's newest row, or the whole window
+    when the SEC gives nothing (unresolved, empty, failed, or no key).
 
     Every failure is contained per fund. One unreachable fund must not stop the
     other four from catching up, and none of them may take down the caller.
@@ -229,34 +255,30 @@ def top_up(
         if start > end:
             continue
 
-        rows: List[Dict[str, Any]] = []
-        source = "sec_th"
+        sec_rows: List[Dict[str, Any]] = []
         if sec_available:
-            rows, sec_available = _fetch_sec(provider, code, start, end)
+            sec_rows, sec_available = _fetch_sec(provider, code, start, end)
+        talis_rows = talis_after(code, sec_rows, start, end, talis)
 
-        if not rows and code.upper() in TALIS_FUND_CODES:
-            rows = fetch_talis(code, start, end, talis)
-            source = "talis"
+        for source, rows in (("sec_th", sec_rows), ("talis", talis_rows)):
+            if not rows:
+                continue
+            try:
+                written = db.upsert_fund_nav(
+                    code,
+                    [(r["date"], r["nav"]) for r in rows if r.get("nav") is not None],
+                    source=source,
+                )
+            except Exception as exc:
+                logger.warning(f"Fund NAV top-up: write failed for {code}: {exc}")
+                continue
 
-        if not rows:
-            continue
-
-        try:
-            written = db.upsert_fund_nav(
-                code,
-                [(r["date"], r["nav"]) for r in rows if r.get("nav") is not None],
-                source=source,
-            )
-        except Exception as exc:
-            logger.warning(f"Fund NAV top-up: write failed for {code}: {exc}")
-            continue
-
-        if written:
-            written_by_code[code] = written
-            logger.info(
-                f"Fund NAV top-up: {code} +{written} rows from {source} "
-                f"({rows[0]['date']} .. {rows[-1]['date']})"
-            )
+            if written:
+                written_by_code[code] = written_by_code.get(code, 0) + written
+                logger.info(
+                    f"Fund NAV top-up: {code} +{written} rows from {source} "
+                    f"({rows[0]['date']} .. {rows[-1]['date']})"
+                )
 
     return written_by_code
 

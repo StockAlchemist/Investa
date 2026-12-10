@@ -154,14 +154,42 @@ def test_talis_fills_in_when_the_sec_publishes_nothing(db):
     ]
 
 
-def test_the_sec_stays_first_when_it_has_navs(db):
-    db.upsert_fund_nav("TLUS500RMF", [("2026-12-01", 11.4542)])
+def test_talis_fills_only_the_dates_past_the_secs_newest_nav(db):
+    """The SEC runs about two weeks late; Talis supplies the tail, no more."""
+    db.upsert_fund_nav("TLUS500RMF", [("2026-11-20", 11.40)])
+    sec = EmptySEC(
+        rows=[
+            {"date": "2026-11-24", "nav": 11.41},
+            {"date": "2026-11-25", "nav": 11.42},
+        ]
+    )
+    talis = FakeTalis(
+        rows=[
+            {"date": "2026-11-25", "nav": 99.0},  # SEC has it: not Talis's to write
+            {"date": "2026-11-26", "nav": 11.43},
+            {"date": "2026-12-08", "nav": 11.2489},
+        ]
+    )
+
+    written = fund_nav_sync.top_up(
+        today=date(2026, 12, 9), db=db, provider=sec, talis=talis
+    )
+
+    assert written == {"TLUS500RMF": 4}
+    stored = {r[0]: (r[1], r[2]) for r in _stored(db, "TLUS500RMF")}
+    assert stored["2026-11-25"] == (11.42, "sec_th")
+    assert stored["2026-11-26"] == (11.43, "talis")
+    assert stored["2026-12-08"] == (11.2489, "talis")
+
+
+def test_the_sec_replaces_a_talis_day_once_it_publishes_it(db):
+    db.upsert_fund_nav("TLUS500RMF", [("2026-12-08", 11.2489)], source="talis")
     sec = EmptySEC(rows=[{"date": "2026-12-08", "nav": 11.2489}])
-    talis = FakeTalis()
 
-    fund_nav_sync.top_up(today=date(2026, 12, 9), db=db, provider=sec, talis=talis)
+    fund_nav_sync.top_up(
+        today=date(2026, 12, 9), db=db, provider=sec, talis=FakeTalis(rows=[])
+    )
 
-    assert talis.calls == []
     assert _stored(db, "TLUS500RMF")[-1][2] == "sec_th"
 
 
