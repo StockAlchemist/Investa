@@ -45,7 +45,9 @@ from fund_nav_sync import (  # noqa: E402
     DEFAULT_START,
     FUND_CODE_ALIASES,
     PVD_SUB_POLICIES,
+    TALIS_FUND_CODES,
     discover_fund_codes,
+    fetch_talis,
 )
 
 
@@ -150,11 +152,20 @@ def main() -> int:
             print(f"  {code:16} -> UNRESOLVED{alias_note}  [{match.matched_on}]")
             if match.candidates:
                 print(f"  {'':16}    candidates: {', '.join(match.candidates[:10])}")
+        if code.upper() in TALIS_FUND_CODES:
+            print(
+                f"  {'':16}    falls back to Talis NAV page "
+                f"p_fund_code={TALIS_FUND_CODES[code.upper()]} if the SEC has no NAVs"
+            )
 
     # A PVD skip is a decision, not a failure — don't send the reader off to
     # add an alias for something deliberately excluded.
     unresolved = [
-        c for c, m in resolved.items() if not m and c.upper() not in PVD_SUB_POLICIES
+        c
+        for c, m in resolved.items()
+        if not m
+        and c.upper() not in PVD_SUB_POLICIES
+        and c.upper() not in TALIS_FUND_CODES
     ]
     if unresolved:
         print(
@@ -172,28 +183,41 @@ def main() -> int:
     total_written = 0
     failures: List[str] = []
     for code, match in resolved.items():
-        if not match:
+        talis_backed = code.upper() in TALIS_FUND_CODES
+        if not match and not talis_backed:
             continue
         print(f"  {code:16} ", end="", flush=True)
-        try:
-            rows = provider.fetch_nav(
-                match.proj_id,
-                start,
-                end,
-                fund_class_name=match.fund_class_name,
-            )
-        except SECThailandError as exc:
-            print(f"FAILED: {exc}")
-            failures.append(code)
-            continue
+        rows = []
+        source = "sec_th"
+        if match:
+            try:
+                rows = provider.fetch_nav(
+                    match.proj_id,
+                    start,
+                    end,
+                    fund_class_name=match.fund_class_name,
+                )
+            except SECThailandError as exc:
+                if not talis_backed:
+                    print(f"FAILED: {exc}")
+                    failures.append(code)
+                    continue
+
+        # The SEC lists some funds without publishing their NAVs; for those
+        # the fund house's own page is the source (TALIS_FUND_CODES).
+        if not rows and talis_backed:
+            rows = fetch_talis(code, start, end)
+            source = "talis"
 
         if not rows:
             print("no NAVs returned for this window")
             continue
 
-        written = db.upsert_fund_nav(code, [(r["date"], r["nav"]) for r in rows])
+        written = db.upsert_fund_nav(
+            code, [(r["date"], r["nav"]) for r in rows], source=source
+        )
         total_written += written
-        print(f"{written} NAVs, {rows[0]['date']} .. {rows[-1]['date']}")
+        print(f"{written} NAVs from {source}, {rows[0]['date']} .. {rows[-1]['date']}")
 
     print(f"\nWrote {total_written} NAV rows.")
     if failures:

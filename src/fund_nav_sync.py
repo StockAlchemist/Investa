@@ -31,6 +31,7 @@ from sec_thailand_provider import (
     SECThailandNotConfiguredError,
     SECThailandProvider,
 )
+from talis_nav_provider import TalisNavError, TalisNavProvider
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,20 @@ FUND_CODE_ALIASES = {
     # SCBRMS&P500. NOT the same fund as SCBCTECH-SSF, which is the SSF class of
     # the non-RMF SCB China Technology.
     "SCBRCTECH": "SCBRMCTECH",
+}
+
+# Funds the SEC lists but publishes no NAVs for, read instead from the fund
+# house's own NAV page. Keyed by local code; the value is Talis Asset
+# Management's numeric fund code, which is what its pages take. Its fund list
+# carries no abbreviations, so the mapping is declared here, like the aliases
+# above, rather than guessed from names.
+#
+# The SEC stays the first choice: if it starts publishing one of these, its
+# rows are used and this entry simply stops being reached.
+TALIS_FUND_CODES = {
+    # Talis US Equity 500 RMF. SEC project M1027_2568 resolves, but its NAV
+    # endpoint returned no rows for any window as of 09 Dec 2026.
+    "TLUS500RMF": "40052",
 }
 
 # Codes that are provident-fund sub-policies, NOT retail mutual funds.
@@ -140,12 +155,36 @@ def resolve_code(
     return (match, "ok") if match.resolved else (None, match.matched_on)
 
 
+def fetch_talis(
+    code: str,
+    start: date,
+    end: date,
+    talis: Optional[TalisNavProvider] = None,
+) -> List[Dict[str, Any]]:
+    """NAV rows for `code` from its fund house's own page, or [] if it has none.
+
+    Only codes declared in TALIS_FUND_CODES are read; failures are logged and
+    come back empty, so a broken page costs that fund one day's top-up and
+    nothing else.
+    """
+    talis_code = TALIS_FUND_CODES.get(code.upper())
+    if not talis_code:
+        return []
+    talis = talis or TalisNavProvider()
+    try:
+        return talis.fetch_nav(talis_code, start, end)
+    except TalisNavError as exc:
+        logger.warning(f"Fund NAV: Talis fetch failed for {code}: {exc}")
+        return []
+
+
 def top_up(
     codes: Optional[List[str]] = None,
     lookback_days: int = TOP_UP_LOOKBACK_DAYS,
     today: Optional[date] = None,
     db: Optional[Any] = None,
     provider: Optional[SECThailandProvider] = None,
+    talis: Optional[TalisNavProvider] = None,
 ) -> Dict[str, int]:
     """Fetch NAVs published since each fund's stored series ends.
 
@@ -153,6 +192,10 @@ def top_up(
     with nothing stored yet is left alone: filling twenty-five years from a
     background worker is the backfill script's job, and doing it here would
     make a routine tick take minutes.
+
+    The SEC is asked first. A fund in TALIS_FUND_CODES that the SEC gives no
+    rows for (unresolved, empty, failed, or no key configured) is read from
+    Talis's own NAV page instead.
 
     Every failure is contained per fund. One unreachable fund must not stop the
     other four from catching up, and none of them may take down the caller.
@@ -172,6 +215,7 @@ def top_up(
     provider = provider or SECThailandProvider()
     end = today or date.today()
     written_by_code: Dict[str, int] = {}
+    sec_available = True
 
     for code in wanted:
         _first, last, _count = coverage[code]
@@ -185,36 +229,23 @@ def top_up(
         if start > end:
             continue
 
-        try:
-            match, reason = resolve_code(provider, code)
-        except SECThailandNotConfiguredError:
-            # No key configured — nothing here can work, and saying so once per
-            # cycle for five funds is noise.
-            logger.debug("Fund NAV top-up: SEC_TH_API_KEY not configured")
-            return written_by_code
-        except SECThailandError as exc:
-            logger.warning(f"Fund NAV top-up: lookup failed for {code}: {exc}")
-            continue
+        rows: List[Dict[str, Any]] = []
+        source = "sec_th"
+        if sec_available:
+            rows, sec_available = _fetch_sec(provider, code, start, end)
 
-        if match is None:
-            if reason != "pvd":
-                logger.warning(f"Fund NAV top-up: {code} did not resolve ({reason})")
-            continue
-
-        try:
-            rows = provider.fetch_nav(
-                match.proj_id, start, end, fund_class_name=match.fund_class_name
-            )
-        except SECThailandError as exc:
-            logger.warning(f"Fund NAV top-up: fetch failed for {code}: {exc}")
-            continue
+        if not rows and code.upper() in TALIS_FUND_CODES:
+            rows = fetch_talis(code, start, end, talis)
+            source = "talis"
 
         if not rows:
             continue
 
         try:
             written = db.upsert_fund_nav(
-                code, [(r["date"], r["nav"]) for r in rows if r.get("nav") is not None]
+                code,
+                [(r["date"], r["nav"]) for r in rows if r.get("nav") is not None],
+                source=source,
             )
         except Exception as exc:
             logger.warning(f"Fund NAV top-up: write failed for {code}: {exc}")
@@ -223,8 +254,40 @@ def top_up(
         if written:
             written_by_code[code] = written
             logger.info(
-                f"Fund NAV top-up: {code} +{written} rows "
+                f"Fund NAV top-up: {code} +{written} rows from {source} "
                 f"({rows[0]['date']} .. {rows[-1]['date']})"
             )
 
     return written_by_code
+
+
+def _fetch_sec(
+    provider: SECThailandProvider, code: str, start: date, end: date
+) -> Tuple[List[Dict[str, Any]], bool]:
+    """(rows, sec_still_available) for one fund from the SEC.
+
+    The second value turns False when no key is configured: nothing from the
+    SEC can work for any fund then, and saying so once per fund is noise.
+    """
+    try:
+        match, reason = resolve_code(provider, code)
+    except SECThailandNotConfiguredError:
+        logger.debug("Fund NAV top-up: SEC_TH_API_KEY not configured")
+        return [], False
+    except SECThailandError as exc:
+        logger.warning(f"Fund NAV top-up: lookup failed for {code}: {exc}")
+        return [], True
+
+    if match is None:
+        if reason != "pvd" and code.upper() not in TALIS_FUND_CODES:
+            logger.warning(f"Fund NAV top-up: {code} did not resolve ({reason})")
+        return [], True
+
+    try:
+        rows = provider.fetch_nav(
+            match.proj_id, start, end, fund_class_name=match.fund_class_name
+        )
+    except SECThailandError as exc:
+        logger.warning(f"Fund NAV top-up: fetch failed for {code}: {exc}")
+        return [], True
+    return rows, True
