@@ -5,6 +5,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTheme } from 'next-themes';
 import { cn } from '@/lib/utils';
+import { isTalisFund } from '@/lib/fund_house';
 
 interface StockIconProps {
     symbol: string;
@@ -115,6 +116,27 @@ export default function StockIcon({ symbol, size = 24, className, domain }: Stoc
                     width={effectiveSize}
                     height={effectiveSize}
                     className="object-contain"
+                />
+            </div>
+        );
+    }
+    // Talis Asset Management funds: its "T" mark on a white circle.
+    if (isTalisFund(symbol)) {
+        const effectiveSize = typeof size === 'number' ? size : 24;
+        return (
+            <div
+                className={cn(
+                    "overflow-hidden rounded-full bg-white flex items-center justify-center",
+                    className
+                )}
+                style={{ width: effectiveSize, height: effectiveSize }}
+            >
+                <img
+                    src="/talis-logo.png"
+                    alt="Talis"
+                    width={effectiveSize}
+                    height={effectiveSize}
+                    className="object-contain p-[12%]"
                 />
             </div>
         );
