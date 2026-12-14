@@ -43,8 +43,9 @@ export default function CurrencySelector({ currentCurrency, onChange, fxRate, si
                 title={`Currency: ${currentCurrency}${currentCurrency !== 'USD' && fxRate ? ` (1 USD = ${fxRate.toFixed(2)} ${currentCurrency})` : ''}`}
             >
                 <span className="tabular-nums">{currentCurrency}</span>
+                {/* The rate gives way in a narrow desktop title bar (@container hdr). */}
                 {currentCurrency !== 'USD' && fxRate && (
-                    <span className={cn('text-xs text-muted-foreground tabular-nums', side === 'right' && 'hidden lg:inline')}>
+                    <span className={cn('text-xs text-muted-foreground tabular-nums @max-[720px]/hdr:hidden', side === 'right' && 'hidden lg:inline')}>
                         {fxRate.toFixed(2)}
                     </span>
                 )}
