@@ -88,15 +88,16 @@ export default function AccountSelector({ availableAccounts, selectedAccounts, o
     const getLabel = () => {
         if (isAllSelected) return (
             <>
-                <span className="hidden sm:inline">All Accounts</span>
-                <span className="sm:hidden">All</span>
+                {/* Short form on a phone, and in a narrow desktop title bar (@container hdr). */}
+                <span className="hidden sm:inline @max-[720px]/hdr:hidden">All Accounts</span>
+                <span className="sm:hidden @max-[720px]/hdr:inline">All</span>
             </>
         );
         if (selectedAccounts.length === 1) return selectedAccounts[0];
         return (
             <>
-                <span className="hidden sm:inline">{selectedAccounts.length} Accounts Selected</span>
-                <span className="sm:hidden">{selectedAccounts.length} Accs</span>
+                <span className="hidden sm:inline @max-[720px]/hdr:hidden">{selectedAccounts.length} Accounts Selected</span>
+                <span className="sm:hidden @max-[720px]/hdr:inline">{selectedAccounts.length} Accs</span>
             </>
         );
     };

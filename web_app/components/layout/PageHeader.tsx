@@ -86,6 +86,15 @@ export function PageHeader({
         // and control bar (components/layout/mobile/), which mirror the native
         // iPhone app's toolbar + GlobalControlBar.
         'sticky top-0 z-40 hidden md:flex items-center h-16 shrink-0 px-3 sm:px-6 gap-2 sm:gap-3',
+        // The bar's optional items are sized against the bar itself, not the
+        // window: the sidebar takes ~230px of the window (more or less as it
+        // collapses), so a window breakpoint let the items add up to more
+        // than the bar had and pushed the account picker off the screen.
+        // Lowest priority goes first: index tiles, the "Calculated" time, the
+        // market-session badge, the value badge, then the search box (⌘K
+        // search stays in the sidebar). tests/e2e/header-width.spec.ts checks
+        // every desktop width.
+        '@container/hdr',
         // Paper, lightly frosted so content scrolls under it; a hairline rule
         // only — no gradient.
         'border-b border-border/70 bg-background/90 backdrop-blur-md',
@@ -97,12 +106,12 @@ export function PageHeader({
         {navLabel(activeTab)}
       </h1>
 
-      {/* ── Mini KPI: portfolio value + day change. From 2xl up only: with the
-           serif title, the toolbar controls come first at laptop widths. ── */}
+      {/* ── Mini KPI: portfolio value + day change. Only when the bar has the
+           room: the toolbar controls come first. ── */}
       {hasKpi && (
         <>
-          <span className="hidden 2xl:block w-px h-5 bg-border/70" />
-          <div className="hidden 2xl:flex items-baseline gap-2 shrink-0 select-none">
+          <span className="hidden @min-[1100px]/hdr:block w-px h-5 bg-border/70" />
+          <div className="hidden @min-[1100px]/hdr:flex items-baseline gap-2 shrink-0 select-none">
             <span className="text-sm font-semibold tabular-nums text-foreground leading-none">
               {formatCompactNumber(marketValue!, currency, true)}
             </span>
@@ -126,8 +135,8 @@ export function PageHeader({
       {/* ── Market status + last updated ── */}
       {(session !== undefined || lastUpdated) && (
         <>
-          <span className="hidden 2xl:block w-px h-5 bg-border/70" />
-          <div className="hidden 2xl:flex items-center gap-2 shrink-0">
+          <span className="hidden @min-[1300px]/hdr:block w-px h-5 bg-border/70" />
+          <div className="hidden @min-[1300px]/hdr:flex items-center gap-2 shrink-0">
             {session !== undefined && (
               <span
                 data-testid="market-session-badge"
@@ -148,7 +157,7 @@ export function PageHeader({
               </span>
             )}
             {lastUpdated && (
-              <span className="text-xs text-muted-foreground tabular-nums">
+              <span className="hidden @min-[1540px]/hdr:inline text-xs text-muted-foreground tabular-nums whitespace-nowrap">
                 Calculated {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </span>
             )}
@@ -159,16 +168,16 @@ export function PageHeader({
       <div className="flex-1 min-w-0" />
 
       {/* ── Right cluster: controls ── */}
-      <div className="flex items-center gap-1 sm:gap-1.5">
+      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
 
         {/* Stock symbol search */}
-        <div className="hidden sm:block">
+        <div className="hidden @min-[1000px]/hdr:block">
           <StockSearchBar currency={currency} />
         </div>
 
-        {/* Market indices ticker — hidden below xl */}
+        {/* Market indices ticker — the widest optional item, so the first to go */}
         {indices && (
-          <div className="hidden 2xl:block">
+          <div className="hidden @min-[1980px]/hdr:block">
             <MarketIndicesBox
               indices={indices}
               isFetching={isFetching ?? false}
@@ -177,7 +186,7 @@ export function PageHeader({
           </div>
         )}
 
-        <span className="hidden sm:block w-px h-4 bg-border/70" />
+        <span className="hidden @min-[1000px]/hdr:block w-px h-4 bg-border/70" />
 
         {/* Tab layout configurator */}
         {layoutItems && layoutItems.length > 0 && (
@@ -216,7 +225,7 @@ export function PageHeader({
             {showClosed
               ? <EyeOff className="w-3.5 h-3.5" />
               : <Eye className="w-3.5 h-3.5" />}
-            <span className="hidden md:inline">Closed</span>
+            <span className="hidden @min-[720px]/hdr:inline">Closed</span>
           </button>
         )}
 
