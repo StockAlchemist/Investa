@@ -106,6 +106,8 @@ struct StockIcon: View {
                 logoTile(Image(platformImage: localImg))
             } else if symbol.uppercased().hasPrefix("ES-"), let localImg = PlatformImage(named: "es-logo") {
                 logoTile(Image(platformImage: localImg), bgColor: Color(red: 237/255, green: 28/255, blue: 36/255))
+            } else if FundHouse.isTalis(symbol), let localImg = PlatformImage(named: "talis-logo") {
+                logoTile(Image(platformImage: localImg))
             } else if let logo = loader.image {
                 logoTile(Image(platformImage: logo))
             } else if loader.resolved {
@@ -121,7 +123,7 @@ struct StockIcon: View {
         .frame(width: side, height: side)
         .clipShape(RoundedRectangle(cornerRadius: side * 0.22))
         .task(id: symbol) {
-            if !isCash && PlatformImage(named: symbol.lowercased()) == nil {
+            if !isCash && !FundHouse.isTalis(symbol) && PlatformImage(named: symbol.lowercased()) == nil {
                 await loader.load(symbol: symbol, sources: sources)
             }
         }
@@ -158,5 +160,20 @@ struct StockIcon: View {
         var h = 0
         for scalar in s.unicodeScalars { h = Int(scalar.value) &+ ((h &<< 5) &- h) }
         return h
+    }
+}
+
+/// Which fund house a Thai mutual-fund code belongs to, for its logo. Mirrors
+/// web_app/lib/fund_house.ts: Talis codes start with "TL", but so do US tickers
+/// such as TLT, so a Talis code is one Investa reads Talis NAVs for
+/// (src/fund_nav_sync.TALIS_FUND_CODES), or a long "TL" code ending in a Thai
+/// tax-fund suffix (RMF, SSF, SSFX, ESG, ESGX).
+enum FundHouse {
+    static let talisFundCodes: Set<String> = ["TLUS500RMF"]
+
+    static func isTalis(_ symbol: String) -> Bool {
+        let code = symbol.trimmingCharacters(in: .whitespaces).uppercased()
+        if talisFundCodes.contains(code) { return true }
+        return code.range(of: "^TL[A-Z0-9]{2,}(RMF|SSFX|SSF|ESGX|ESG)$", options: .regularExpression) != nil
     }
 }
