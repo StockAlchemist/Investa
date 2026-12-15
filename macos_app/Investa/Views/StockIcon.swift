@@ -108,6 +108,8 @@ struct StockIcon: View {
                 logoTile(Image(platformImage: localImg), bgColor: Color(red: 237/255, green: 28/255, blue: 36/255))
             } else if FundHouse.isTalis(symbol), let localImg = PlatformImage(named: "talis-logo") {
                 logoTile(Image(platformImage: localImg))
+            } else if let asset = FundHouse.issuerLogo(symbol), let localImg = PlatformImage(named: asset) {
+                logoTile(Image(platformImage: localImg))
             } else if let logo = loader.image {
                 logoTile(Image(platformImage: logo))
             } else if loader.resolved {
@@ -123,7 +125,7 @@ struct StockIcon: View {
         .frame(width: side, height: side)
         .clipShape(RoundedRectangle(cornerRadius: side * 0.22))
         .task(id: symbol) {
-            if !isCash && !FundHouse.isTalis(symbol) && PlatformImage(named: symbol.lowercased()) == nil {
+            if !isCash && !FundHouse.isTalis(symbol) && FundHouse.issuerLogo(symbol) == nil && PlatformImage(named: symbol.lowercased()) == nil {
                 await loader.load(symbol: symbol, sources: sources)
             }
         }
@@ -175,5 +177,18 @@ enum FundHouse {
         let code = symbol.trimmingCharacters(in: .whitespaces).uppercased()
         if talisFundCodes.contains(code) { return true }
         return code.range(of: "^TL[A-Z0-9]{2,}(RMF|SSFX|SSF|ESGX|ESG)$", options: .regularExpression) != nil
+    }
+
+    /// Exchange-listed funds FMP has no logo for, or the wrong one, mapped to
+    /// the asset of their issuer's mark. Keyed by the exact symbol, since a
+    /// prefix rule would catch unrelated tickers. Mirrors fundIssuerLogo in
+    /// web_app/lib/fund_house.ts.
+    static let issuerLogos: [String: String] = [
+        "XNAS.L": "xtrackers-logo",  // Xtrackers NASDAQ 100 UCITS ETF 1C (DWS)
+        "EQQS.L": "invesco-logo",    // Invesco NASDAQ-100 Swap UCITS ETF Acc
+    ]
+
+    static func issuerLogo(_ symbol: String) -> String? {
+        issuerLogos[symbol.trimmingCharacters(in: .whitespaces).uppercased()]
     }
 }

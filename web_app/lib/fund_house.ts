@@ -14,3 +14,25 @@ export function isTalisFund(symbol: string): boolean {
     const code = symbol.trim().toUpperCase();
     return TALIS_FUND_CODES.has(code) || TALIS_TAX_FUND.test(code);
 }
+
+/**
+ * Exchange-listed funds that FMP has no logo for, or the wrong one, mapped to
+ * their issuer's mark. Keyed by the exact symbol: a prefix rule would catch
+ * unrelated tickers. Mirrored by FundHouse.issuerLogos in
+ * macos_app/Investa/Views/StockIcon.swift.
+ */
+export interface FundIssuerLogo {
+    src: string;
+    alt: string;
+}
+
+const FUND_ISSUER_LOGOS: Record<string, FundIssuerLogo> = {
+    // Xtrackers NASDAQ 100 UCITS ETF 1C (DWS), LSE
+    'XNAS.L': { src: '/xtrackers-logo.png', alt: 'Xtrackers' },
+    // Invesco NASDAQ-100 Swap UCITS ETF Acc, LSE
+    'EQQS.L': { src: '/invesco-logo.png', alt: 'Invesco' },
+};
+
+export function fundIssuerLogo(symbol: string): FundIssuerLogo | null {
+    return FUND_ISSUER_LOGOS[symbol.trim().toUpperCase()] ?? null;
+}
