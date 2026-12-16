@@ -5,7 +5,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTheme } from 'next-themes';
 import { cn } from '@/lib/utils';
-import { isTalisFund } from '@/lib/fund_house';
+import { fundIssuerLogo, isTalisFund } from '@/lib/fund_house';
 
 interface StockIconProps {
     symbol: string;
@@ -134,6 +134,28 @@ export default function StockIcon({ symbol, size = 24, className, domain }: Stoc
                 <img
                     src="/talis-logo.png"
                     alt="Talis"
+                    width={effectiveSize}
+                    height={effectiveSize}
+                    className="object-contain p-[12%]"
+                />
+            </div>
+        );
+    }
+    // Exchange-listed funds with no logo of their own: the issuer's mark.
+    const issuerLogo = fundIssuerLogo(symbol);
+    if (issuerLogo) {
+        const effectiveSize = typeof size === 'number' ? size : 24;
+        return (
+            <div
+                className={cn(
+                    "overflow-hidden rounded-full bg-white flex items-center justify-center",
+                    className
+                )}
+                style={{ width: effectiveSize, height: effectiveSize }}
+            >
+                <img
+                    src={issuerLogo.src}
+                    alt={issuerLogo.alt}
                     width={effectiveSize}
                     height={effectiveSize}
                     className="object-contain p-[12%]"
@@ -322,8 +344,11 @@ export default function StockIcon({ symbol, size = 24, className, domain }: Stoc
             <div
                 className={cn(
                     "rounded-md flex items-center justify-center text-white font-bold uppercase shrink-0 overflow-hidden",
-                    getInitialsColor(symbol),
-                    className
+                    className,
+                    // After className: callers such as WatchlistStar pass a
+                    // bg-white tile for logos, which would otherwise win the
+                    // merge and leave a white letter on a white square.
+                    getInitialsColor(symbol)
                 )}
                 style={sizeStyle}
             >
