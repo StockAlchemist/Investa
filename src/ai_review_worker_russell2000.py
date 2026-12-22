@@ -42,6 +42,11 @@ try:
     from server.gemini_models import BATCH_REVIEW_MODELS
     from server.claude_reviews import review_provider
     from ai_review_batch import ReviewJob, run_claude_batch
+    from ai_review_profiles import (
+        ProfileFetcher,
+        YahooUnavailable,
+        has_fiscal_period,
+    )
     from dotenv import load_dotenv
     from financial_ratios import (
         calculate_key_ratios_timeseries,
@@ -125,7 +130,8 @@ def review_status(
             f"Invalidating cache for {symbol} ({universe}): AI Summary indicates failure or is too short."
         )
         return "missing"
-    if not fund_data:
+    if not has_fiscal_period(fund_data):
+        # A failed fetch says nothing about the review, so leave it alone.
         return "current"
 
     current = review_is_current(symbol, fund_data)
@@ -297,12 +303,14 @@ def process_ticker_list(mdp, tickers: List[str], universe: str) -> int:
 
     processed_count = 0
     consecutive_failures = 0
+    profiles = ProfileFetcher(mdp)
 
     for symbol in tickers:
         try:
             # 1. Fetch Fundamentals FIRST (Needed for Smart Cache Check)
-            yf_symbol = symbol
-            fund_data = mdp.get_fundamental_data(yf_symbol)
+            fund_data = profiles.get(symbol)
+            if fund_data is None:
+                continue
 
             # Check cache with smart invalidation
             status = review_status(symbol, fund_data, universe=universe)
@@ -337,6 +345,8 @@ def process_ticker_list(mdp, tickers: List[str], universe: str) -> int:
         except KeyboardInterrupt:
             logging.info("Worker stopped by user.")
             sys.exit(0)
+        except YahooUnavailable:
+            raise
         except Exception as e:
             logging.error(f"Error iterating {symbol}: {e}")
 
@@ -350,14 +360,15 @@ def collect_claude_jobs(
     """Every ticker in ``tickers`` that needs a review, ready for one batch.
 
     The intrinsic value is refreshed here, as the Gemini path does after each
-    review, unless ``write`` is False (a dry run writes nothing).
+    review, unless ``write`` is False (a dry run writes nothing). Raises
+    ``YahooUnavailable`` rather than return a list cut short by a rate limit.
     """
     jobs = []
+    profiles = ProfileFetcher(mdp)
     for symbol in tickers:
         try:
-            fund_data = mdp.get_fundamental_data(symbol)
-            if not fund_data:
-                logging.warning(f"Skipping {symbol}: No fundamental data found.")
+            fund_data = profiles.get(symbol)
+            if fund_data is None:
                 continue
             status = review_status(symbol, fund_data, universe=universe)
             if status == "current":
@@ -370,7 +381,7 @@ def collect_claude_jobs(
                     symbol, universe, fund_data, ratios, known_stale=status == "stale"
                 )
             )
-        except KeyboardInterrupt:
+        except (KeyboardInterrupt, YahooUnavailable):
             raise
         except Exception as e:
             logging.error(f"Error preparing {symbol} for the Claude batch: {e}")
@@ -477,6 +488,12 @@ def main(argv=None):
         except KeyboardInterrupt:
             logging.info("Worker stopped by user.")
             sys.exit(0)
+        except YahooUnavailable as e:
+            logging.error(f"Pass stopped, nothing submitted to Claude: {e}")
+            if args.once:
+                sys.exit(1)
+            logging.info("Sleeping for 1 hour before trying again...")
+            time.sleep(3600)
         except Exception as e:
             logging.error(f"Global worker exception: {e}", exc_info=True)
             if args.once:

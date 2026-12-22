@@ -127,7 +127,12 @@ def _collect(
             )
             kept += 1
             continue
-        fund_data = fund_data_for(res.symbol) or {}
+        # The period the prompt was built from wins over whatever a refetch says
+        # now: the refetch can fail, or describe a filing the review never saw.
+        fund_data = {
+            **(fund_data_for(res.symbol) or {}),
+            **entry.get("periods", {}).get(res.symbol, {}),
+        }
         universes = fan_out.get(res.symbol) or [res.universe]
         try:
             _write_review(
@@ -240,6 +245,7 @@ def run_claude_batch(
     model = claude_reviews.claude_model("bulk")
     prompts: dict[str, str] = {}
     fan_out: dict[str, list[str]] = {}
+    periods: dict[str, dict] = {}
     for symbol, group in pending.items():
         first = group[0]
         prompts[claude_reviews.custom_id(symbol, first.universe)] = (
@@ -248,6 +254,10 @@ def run_claude_batch(
             )
         )
         fan_out[symbol] = [j.universe for j in group]
+        periods[symbol] = {
+            k: first.fund_data.get(k)
+            for k in ("lastFiscalYearEnd", "mostRecentQuarter")
+        }
 
     if dry_run:
         logging.info(
@@ -265,6 +275,7 @@ def run_claude_batch(
         "model": model,
         "submitted_at": get_est_now().isoformat(),
         "universes": fan_out,
+        "periods": periods,
         "no_write": no_write,
     }
     _save_state(state)

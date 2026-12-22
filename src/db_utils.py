@@ -16,6 +16,7 @@ SPDX-License-Identifier: MIT
 
 import sqlite3
 import json
+import logging
 import numpy as np
 from typing import Optional, Dict, Any, Tuple, List
 import pandas as pd
@@ -352,6 +353,45 @@ def _is_synthetic_symbol(symbol: str) -> bool:
     return investa_core.db_is_synthetic_symbol(symbol)
 
 
+def _with_stored_valuation(symbol: str, ai_data: Dict[str, Any]) -> Dict[str, Any]:
+    """``ai_data`` carrying the valuation already stored for ``symbol``.
+
+    The review UPDATE sets the intrinsic-value columns too, from keys a review
+    does not have, so saving one on its own would blank them. A caller that
+    does pass ``intrinsic_value`` is left alone.
+    """
+    if "intrinsic_value" in ai_data:
+        return ai_data
+    conn = open_screener_db_conn()
+    if conn is None:
+        return ai_data
+    try:
+        row = conn.execute(
+            "SELECT intrinsic_value, margin_of_safety, valuation_details "
+            "FROM screener_cache WHERE symbol = ? AND intrinsic_value IS NOT NULL "
+            "ORDER BY updated_at DESC LIMIT 1",
+            (symbol.upper(),),
+        ).fetchone()
+    except sqlite3.Error as e:
+        # Refuse rather than write a review that erases the valuation.
+        logging.error(f"Could not read the stored valuation of {symbol}: {e}")
+        raise
+    finally:
+        conn.close()
+    if row is None:
+        return ai_data
+    try:
+        details = json.loads(row[2]) if row[2] else None
+    except ValueError:
+        details = None
+    return {
+        **ai_data,
+        "intrinsic_value": row[0],
+        "margin_of_safety": row[1],
+        "valuation_details": details,
+    }
+
+
 def update_ai_review_in_cache(
     symbol: str,
     ai_data: Dict[str, Any],
@@ -365,7 +405,9 @@ def update_ai_review_in_cache(
     Also syncs metadata from 'info' if provided.
     """
     # Ported to Rust: rust/investa_core/src/db_screener.rs
-    investa_core.db_update_ai_review_in_cache(symbol, ai_data, info, universe)
+    investa_core.db_update_ai_review_in_cache(
+        symbol, _with_stored_valuation(symbol, ai_data), info, universe
+    )
 
 
 def update_intrinsic_value_in_cache(

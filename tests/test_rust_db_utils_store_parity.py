@@ -295,7 +295,9 @@ def test_screener_cache_matches(tmp_path, monkeypatch, caplog, seed):
             ]
         elif r < 0.55:
             sym = str(rng.choice(symbols))
-            ai = {"scorecard": {"moat": 7, "growth": 5} if rng.random() > 0.1 else None, "summary": "s" * 30,
+            # intrinsic_value is passed explicitly: without it the wrapper now
+            # keeps the stored valuation, which the original blanked.
+            ai = {"intrinsic_value": None, "scorecard": {"moat": 7, "growth": 5} if rng.random() > 0.1 else None, "summary": "s" * 30,
                   "analysis": {"moat": "wide", "growth_perspective": 3}, "catalysts": ["x"] if rng.random() < 0.5 else [],
                   "valuation_details": {"a": 1} if rng.random() < 0.5 else None, "sentiment": 0.4}  # fmt: skip
             info = (
