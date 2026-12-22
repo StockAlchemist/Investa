@@ -137,8 +137,8 @@ export function PageHeader({
       {/* ── Market status + last updated ── */}
       {(session !== undefined || lastUpdated) && (
         <>
-          <span className="hidden @min-[1340px]/hdr:block w-px h-5 bg-border/70" />
-          <div className="hidden @min-[1340px]/hdr:flex items-center gap-2 shrink-0">
+          <span className="hidden @min-[1300px]/hdr:block w-px h-5 bg-border/70" />
+          <div className="hidden @min-[1300px]/hdr:flex items-center gap-2 shrink-0">
             {session !== undefined && (
               <span
                 data-testid="market-session-badge"
