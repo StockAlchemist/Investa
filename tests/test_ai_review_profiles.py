@@ -39,7 +39,7 @@ def _failed(symbol=None):
 
 
 def _mdp(answer):
-    return NS(get_fundamental_data=answer)
+    return NS(get_fundamental_data=lambda symbol, force_refresh=False: answer(symbol))
 
 
 @pytest.fixture(autouse=True)
@@ -60,6 +60,20 @@ def test_a_run_of_empty_answers_stops_the_pass():
         assert fetch.get("X") is None
     with pytest.raises(profiles.YahooUnavailable):
         fetch.get("X")
+
+
+def test_a_run_of_dead_tickers_does_not_stop_the_pass():
+    asked = []
+
+    def get(symbol, force_refresh=False):
+        asked.append((symbol, force_refresh))
+        return GOOD if symbol == profiles.PROBE_SYMBOL else _failed()
+
+    fetch = profiles.ProfileFetcher(NS(get_fundamental_data=get), sleep=lambda s: None)
+    for _ in range(profiles.MAX_EMPTY_IN_A_ROW * 2):
+        assert fetch.get("DEAD") is None
+    # The probe must bypass the cache, or it proves nothing about Yahoo.
+    assert asked.count((profiles.PROBE_SYMBOL, True)) == 2
 
 
 @pytest.mark.parametrize(
