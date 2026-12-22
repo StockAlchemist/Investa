@@ -602,7 +602,7 @@ struct StockDetailView: View {
                     
                     Spacer(minLength: 4)
                     
-                    Text("Gemini AI")
+                    Text(viewModel.analysis?.model?.hasPrefix("claude") == true ? "Claude AI" : "Gemini AI")
                         .appFont(.system(size: 9, weight: .bold))
                         .foregroundStyle(.plum)
                         .padding(.horizontal, 6).padding(.vertical, 2)

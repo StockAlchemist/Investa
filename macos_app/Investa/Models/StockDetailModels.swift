@@ -550,8 +550,8 @@ struct StockAnalysis: Decodable, Sendable {
     let analysis: Analysis?
     let catalysts: [Catalyst]
     let error: String?
-    /// Which Gemini model wrote the review (`gemini-4-neon`), as a reader
-    /// writes it (`Gemini 4 Neon`), whether it searched the web, and when
+    /// Which model wrote the review (`gemini-4-neon`, `claude-opus-5-6`), as a
+    /// reader writes it (`Gemini 4 Neon`, `Claude Opus 5.6`), whether it searched the web, and when
     /// (US market time). All nil for a review written before Investa
     /// recorded them.
     let model: String?

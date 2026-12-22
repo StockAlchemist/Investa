@@ -23,6 +23,9 @@ as of 2026-12-02:
 ``gemini-4-carbon`` and ``-argon`` ($4 / $20) are left out: Neon is close to
 Carbon, and a review is a judgement call, not a hard proof.
 
+Stock reviews can go to Claude instead (INVESTA_AI_REVIEW_PROVIDER=anthropic);
+those models are chosen in server/claude_reviews.py.
+
 Every Gemini 2.x and 1.x model is closed to new users. Previews and
 ``-latest`` aliases are left out on purpose, because Google repoints or
 retires them without a code change.
@@ -91,10 +94,18 @@ def model_label(model_id: str | None) -> str | None:
     Derived from the ID rather than looked up, so reviews written by models
     that have since left the chains (``gemini-3.1-flash-lite-preview``) still
     read properly: "Gemini 3.1 Flash-Lite Preview".
+
+    Claude IDs write their version with hyphens (``claude-opus-5-6``); runs of
+    bare numbers are joined back into one: "Claude Opus 5.6".
     """
     if not model_id:
         return None
-    words = model_id.replace("flash-lite", "flash_lite").split("-")
+    words: list[str] = []
+    for w in model_id.replace("flash-lite", "flash_lite").split("-"):
+        if w.isdigit() and words and words[-1].replace(".", "").isdigit():
+            words[-1] += "." + w
+        else:
+            words.append(w)
     return " ".join(
         "Flash-Lite" if w == "flash_lite" else w if w[:1].isdigit() else w.capitalize()
         for w in words

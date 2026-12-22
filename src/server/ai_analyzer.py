@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import config
 from db_utils import get_cached_screener_results
-from server import ai_review_history
+from server import ai_review_history, ai_review_period, claude_reviews
 from utils_time import get_est_now, get_est_today
 from server.gemini_models import (
     REVIEW_MODELS,
@@ -60,68 +60,195 @@ def _with_provenance(review: dict, provenance: dict | None) -> dict:
     return out
 
 
-def generate_stock_review(
+def build_review_prompt(
     symbol: str,
     fund_data: dict,
     ratios_data: dict,
-    force_refresh: bool = False,
-    use_search: bool = True,
-    models: list[str] | None = None,
-) -> dict:
-    """
-    Generates a comprehensive stock review using Gemini/Gemma models.
-    Includes file-based caching and a fallback chain to handle rate limits.
+    *,
+    web_access: bool = True,
+    length_cap: bool = False,
+) -> str:
+    """The stock-review prompt, shared by every provider.
 
-    ``models`` overrides the fallback chain. The bulk workers pass
-    ``BATCH_REVIEW_MODELS`` so a full-universe run does not bill at Neon rates.
-
-    All screener-cache reads/writes go through the global screener DB.
+    ``web_access`` says whether the model can search; a model that cannot is
+    asked to draw on what it knows rather than told it has web access.
+    ``length_cap`` adds the length line Claude is sent (see claude_reviews).
     """
-    logging.info(
-        f"AI Analysis: Generating review for {symbol} (force_refresh={force_refresh})"
+    fund_data = fund_data or {}
+    ratios_data = ratios_data or {}
+    # Extract key metrics for the prompt
+    metrics = {
+        "Market Cap": fund_data.get("marketCap"),
+        "Trailing P/E": fund_data.get("trailingPE"),
+        "Forward P/E": fund_data.get("forwardPE"),
+        "Dividend Yield": fund_data.get("dividendYield"),
+        "ROE": ratios_data.get("Return on Equity (ROE) (%)"),
+        "Gross Margin": ratios_data.get("Gross Profit Margin (%)"),
+        "Net Margin": ratios_data.get("Net Profit Margin (%)"),
+        "Debt/Equity": ratios_data.get("Debt-to-Equity Ratio"),
+        "Current Ratio": ratios_data.get("Current Ratio"),
+        "Beta": fund_data.get("beta"),
+        "Summary": fund_data.get("longBusinessSummary", "No summary available")[:1000],
+    }
+
+    # Get current date for temporal context (market clock, not server local time)
+    current_date_str = get_est_today().strftime("%B %d, %Y")
+
+    source_line = (
+        "Use the financial data below AND your web access to recent news, earnings, and disclosures."
+        if web_access
+        else "Use the financial data below AND what you know of the company's recent news, earnings, and disclosures."
     )
+    length_line = claude_reviews.LENGTH_LINE if length_cap else ""
 
-    # helper for reconstruction
-    def reconstruct_from_db(row: dict) -> dict:
-        catalysts_raw = row.get("ai_catalysts")
-        if catalysts_raw and isinstance(catalysts_raw, str):
-            try:
-                catalysts = json.loads(catalysts_raw)
-            except json.JSONDecodeError:
-                catalysts = []
-        else:
-            catalysts = catalysts_raw or []
+    prompt = f"""
+You are evaluating {symbol} for a quality-and-value investor in the tradition of Buffett, Munger, and Phil Fisher. The investor wants a small number of great businesses bought below intrinsic value and held for a very long time. Analyse this business accordingly — do NOT frame your answer around short-term trading, technicals, momentum, or analyst price-target consensus.
 
-        def _score(v):
-            return v if isinstance(v, (int, float)) else 0.0
+Today is {current_date_str}.
 
-        def _text(v):
-            return v if isinstance(v, str) and v.strip() else "N/A"
+{source_line}
 
-        return {
-            "scorecard": {
-                "moat": _score(row.get("ai_moat")),
-                "financial_strength": _score(row.get("ai_financial_strength")),
-                "predictability": _score(row.get("ai_predictability")),
-                "growth": _score(row.get("ai_growth")),
-            },
-            "analysis": {
-                "moat": _text(row.get("ai_moat_analysis")),
-                "financial_strength": _text(row.get("ai_financial_strength_analysis")),
-                "predictability": _text(row.get("ai_predictability_analysis")),
-                "growth_perspective": _text(row.get("ai_growth_perspective_analysis")),
-            },
-            "summary": row.get("ai_summary"),
-            "sentiment": row.get("ai_sentiment"),
-            "catalysts": catalysts,
-        }
+Financial Data:
+{json.dumps(metrics, indent=2)}
 
-    # --- Caching Logic ---
+Score the following dimensions 1–10, where 10 is "this is the kind of business Buffett would own forever":
+
+1. Moat — Durability of competitive advantage. Look for: structural cost advantages, network effects, switching costs, intangible assets (brand, regulation, IP), efficient scale. Penalise commodity-like businesses, narrow or fading advantages.
+2. Financial Strength — Balance-sheet quality, debt levels relative to owner earnings, interest coverage, cash conversion. A strong moat means little if the balance sheet is fragile.
+3. Predictability — Stability and predictability of revenue and free cash flow over the cycle. Cyclical, project-based, or commodity-exposed businesses score lower regardless of recent results.
+4. Growth — Sustainable, capital-efficient growth in owner earnings. High-growth businesses that destroy capital (low ROIC, dilution) score lower than slow-growing businesses that compound capital at high rates of return.
+
+In addition:
+- Market Sentiment (0–100) — Read of current news and disclosures. Important for context, not a primary signal.
+- Upcoming Catalysts — 2–3 concrete fundamental events (earnings, product/regulatory milestones, capital allocation events) occurring AFTER {current_date_str}.
+
+In the analysis text:
+- Cite specific business mechanics, not stock-price commentary.
+- If you see signs of fundamental deterioration (margin compression, capital misallocation, governance issues), say so plainly.
+- Do not recommend the position based on "technical breakout" or "analyst upgrades".
+- The summary should be a one-or-two-sentence verdict on the BUSINESS — not the stock chart.
+{length_line}
+Return STRICT JSON only:
+{{
+  "scorecard": {{
+    "moat": 0.0,
+    "financial_strength": 0.0,
+    "predictability": 0.0,
+    "growth": 0.0
+  }},
+  "analysis": {{
+    "moat": "...",
+    "financial_strength": "...",
+    "predictability": "...",
+    "growth_perspective": "..."
+  }},
+  "summary": "One-or-two-sentence verdict on the business.",
+  "sentiment": 50.0,
+  "catalysts": [
+    {{"event": "Event name", "date": "Estimated date", "impact": "High/Medium/Low"}}
+  ]
+}}
+No markdown, no commentary outside the JSON.
+"""
+
+    return prompt
+
+
+def _reconstruct_from_db(row: dict) -> dict:
+    catalysts_raw = row.get("ai_catalysts")
+    if catalysts_raw and isinstance(catalysts_raw, str):
+        try:
+            catalysts = json.loads(catalysts_raw)
+        except json.JSONDecodeError:
+            catalysts = []
+    else:
+        catalysts = catalysts_raw or []
+
+    def _score(v):
+        return v if isinstance(v, (int, float)) else 0.0
+
+    def _text(v):
+        return v if isinstance(v, str) and v.strip() else "N/A"
+
+    return {
+        "scorecard": {
+            "moat": _score(row.get("ai_moat")),
+            "financial_strength": _score(row.get("ai_financial_strength")),
+            "predictability": _score(row.get("ai_predictability")),
+            "growth": _score(row.get("ai_growth")),
+        },
+        "analysis": {
+            "moat": _text(row.get("ai_moat_analysis")),
+            "financial_strength": _text(row.get("ai_financial_strength_analysis")),
+            "predictability": _text(row.get("ai_predictability_analysis")),
+            "growth_perspective": _text(row.get("ai_growth_perspective_analysis")),
+        },
+        "summary": row.get("ai_summary"),
+        "sentiment": row.get("ai_sentiment"),
+        "catalysts": catalysts,
+    }
+
+
+def _cache_path(symbol: str) -> str:
     cache_dir = os.path.join(
         config.get_app_data_dir(), config.CACHE_DIR, "ai_analysis_cache"
     )
     os.makedirs(cache_dir, exist_ok=True)
-    cache_path = os.path.join(cache_dir, f"{symbol.upper()}_analysis.json")
+    return os.path.join(cache_dir, f"{symbol.upper()}_analysis.json")
+
+
+def _disk_period(symbol: str) -> tuple | None:
+    """The fiscal period the disk-cached review of ``symbol`` was written for."""
+    try:
+        with open(_cache_path(symbol)) as f:
+            meta = json.load(f).get("metadata") or {}
+    except (OSError, ValueError, AttributeError):
+        return None
+    return (meta.get("lastFiscalYearEnd"), meta.get("mostRecentQuarter"))
+
+
+def review_is_current(symbol: str, fund_data: dict | None) -> bool | None:
+    """Whether ``symbol``'s stored review was written for the fiscal period
+    ``fund_data`` describes: True, False, or None when that is unknown.
+
+    The period comes from ``ai_review_period`` (recorded with every new review),
+    else from the disk cache file. Compared the way the disk cache has always
+    compared it: a change in either the fiscal year end or the latest quarter
+    makes the review stale.
+    """
+    fund_data = fund_data or {}
+    live = (fund_data.get("lastFiscalYearEnd"), fund_data.get("mostRecentQuarter"))
+    if not live[0]:
+        return None
+    period = ai_review_period.recorded(symbol) or _disk_period(symbol)
+    if not period or not period[0]:
+        return None
+    return tuple(period) == live
+
+
+def cached_review(
+    symbol: str,
+    fund_data: dict,
+    force_refresh: bool = False,
+    known_stale: bool = False,
+) -> tuple[dict | None, dict | None, dict | None]:
+    """A review that can be served without calling a model, if there is one.
+
+    Returns ``(served, stale_result, cached_provenance)``. ``served`` is the
+    disk-cached review while it is fresh (same fiscal period, within the TTL),
+    else a usable screener-DB row, else None. ``stale_result`` and its
+    provenance are what a new review would replace, kept for the history.
+
+    The DB row is not served when it was written for an earlier fiscal period
+    than ``fund_data`` describes (see ``review_is_current``), nor, when that
+    period is unknown, if the caller already found it stale
+    (``known_stale``: the bulk workers, whose own check saw the row's period
+    lag the live one). Serving it there would hand back the very review that
+    needs replacing, and the next save would restamp it as current.
+    """
+    fund_data = fund_data or {}
+    # --- Caching Logic ---
+    cache_path = _cache_path(symbol)
 
     stale_result = None
     cached_provenance = None
@@ -186,18 +313,27 @@ def generate_stock_review(
                                 f"AI Analysis: Failed to sync disk-cache to DB for {symbol}: {e_sync}"
                             )
 
-                    return _with_provenance(stale_result, cached_provenance)
+                    return (
+                        _with_provenance(stale_result, cached_provenance),
+                        stale_result,
+                        cached_provenance,
+                    )
         except Exception as e_cache:
             logging.warning(f"Failed to read cache for {symbol}: {e_cache}")
 
     # --- DB CACHE CHECK (Fallback/Primary for sync with screener) ---
-    if not force_refresh:
+    current = None if force_refresh else review_is_current(symbol, fund_data)
+    if current is False or (current is None and known_stale):
+        logging.info(
+            f"AI Cache: stored review of {symbol} predates the latest fiscal period; not serving it from the DB."
+        )
+    elif not force_refresh:
         try:
             db_results = get_cached_screener_results([symbol])
             if symbol in db_results:
                 row = db_results[symbol]
                 if row.get("ai_summary") and len(row["ai_summary"]) > 20:
-                    db_result = reconstruct_from_db(row)
+                    db_result = _reconstruct_from_db(row)
                     # If the row pre-dates the per-dimension text columns, all
                     # four narratives will be "N/A". Treat that as a cache miss
                     # so we regenerate and backfill the DB with real text.
@@ -211,8 +347,12 @@ def generate_stock_review(
                         same_review = bool(stale_result) and stale_result.get(
                             "summary"
                         ) == db_result.get("summary")
-                        return _with_provenance(
-                            db_result, cached_provenance if same_review else None
+                        return (
+                            _with_provenance(
+                                db_result, cached_provenance if same_review else None
+                            ),
+                            stale_result,
+                            cached_provenance,
                         )
                     logging.info(
                         f"AI Cache: DB row for {symbol} lacks per-dimension narratives; regenerating to backfill."
@@ -222,78 +362,180 @@ def generate_stock_review(
                 f"AI Cache: Failed to read from DB for {symbol}: {e_db_cache}"
             )
 
+    return None, stale_result, cached_provenance
+
+
+def save_new_review(
+    symbol: str,
+    result: dict,
+    fund_data: dict,
+    *,
+    model: str,
+    search_included: bool,
+    stale_result: dict | None = None,
+    cached_provenance: dict | None = None,
+    usage: dict | None = None,
+) -> None:
+    """Keep a freshly written review: archive what it replaces, write the disk
+    cache, and sync the screener DB through update_ai_review_in_cache.
+
+    Shared by the Gemini chain, an on-demand Claude review and the Claude batch
+    workers. ``usage`` (tokens and cost) is kept in the cache file when known.
+    """
+    fund_data = fund_data or {}
+    cache_path = _cache_path(symbol)
+    # Keep the review(s) this one is about to overwrite, so the
+    # clients can compare. Never allowed to cost the new review.
+    try:
+        replaced = []
+        if stale_result:
+            replaced.append(_with_provenance(stale_result, cached_provenance))
+        row = get_cached_screener_results([symbol]).get(symbol.upper())
+        if row and row.get("ai_summary"):
+            db_review = _reconstruct_from_db(row)
+            same = bool(stale_result) and stale_result.get("summary") == db_review.get(
+                "summary"
+            )
+            replaced.append(
+                _with_provenance(db_review, cached_provenance if same else None)
+            )
+        new_summary = (result.get("summary") or "").strip()
+        replaced = [
+            r for r in replaced if (r.get("summary") or "").strip() != new_summary
+        ]
+        if replaced:
+            kept = ai_review_history.archive(symbol, replaced)
+            logging.info(f"AI Analysis: kept {kept} earlier review(s) of {symbol}.")
+    except Exception as e_hist:
+        logging.warning(
+            f"AI Analysis: could not keep the earlier review of {symbol}: {e_hist}"
+        )
+
+    # Save to cache
+    try:
+        metadata = {
+            "lastFiscalYearEnd": fund_data.get("lastFiscalYearEnd"),
+            "mostRecentQuarter": fund_data.get("mostRecentQuarter"),
+            "generated_at": get_est_now().isoformat(),
+        }
+        with open(cache_path, "w") as f:
+            json.dump(
+                {
+                    "timestamp": time.time(),
+                    "analysis": result,
+                    "model_used": model,
+                    "search_included": search_included,
+                    "metadata": metadata,
+                    **({"usage": usage} if usage else {}),
+                },
+                f,
+            )
+
+        # Sync to global screener cache
+        try:
+            from db_utils import update_ai_review_in_cache
+
+            update_ai_review_in_cache(symbol, result, info=fund_data)
+            # Only once the DB holds the new review: recorded earlier, a failed
+            # write would leave the old review marked current.
+            ai_review_period.record(
+                symbol, fund_data, result.get("generated_at"), model
+            )
+        except Exception as e_db:
+            logging.warning(
+                f"Failed to sync AI review to DB cache for {symbol}: {e_db}"
+            )
+    except Exception as e_save:
+        logging.warning(f"Failed to save cache for {symbol}: {e_save}")
+
+
+def _claude_review(
+    symbol: str,
+    fund_data: dict,
+    ratios_data: dict,
+    stale_result: dict | None,
+    cached_provenance: dict | None,
+) -> dict | None:
+    """An on-demand review from Claude, saved like any other; None on failure."""
+    model = claude_reviews.claude_model("on_demand")
+    prompt = build_review_prompt(
+        symbol, fund_data, ratios_data, web_access=False, length_cap=True
+    )
+    logging.info(
+        f"AI Analysis: Attempting review for {symbol} using Claude '{model}'..."
+    )
+    try:
+        result, reason, usage = claude_reviews.review_now(symbol, prompt, model)
+    except Exception as e:  # missing credentials, SDK not installed, ...
+        result, reason, usage = None, f"{type(e).__name__}: {e}", None
+    if result is None:
+        logging.warning(f"AI Analysis: Claude review of {symbol} failed: {reason}")
+        return None
+    result["search_grounded"] = False
+    result["generated_at"] = get_est_now().isoformat()
+    save_new_review(
+        symbol,
+        result,
+        fund_data,
+        model=result["model"],
+        search_included=False,
+        stale_result=stale_result,
+        cached_provenance=cached_provenance,
+        usage=usage,
+    )
+    return _with_provenance(result, None)
+
+
+def generate_stock_review(
+    symbol: str,
+    fund_data: dict,
+    ratios_data: dict,
+    force_refresh: bool = False,
+    use_search: bool = True,
+    models: list[str] | None = None,
+    known_stale: bool = False,
+) -> dict:
+    """
+    Generates a comprehensive stock review using Gemini/Gemma models.
+    Includes file-based caching and a fallback chain to handle rate limits.
+
+    ``models`` overrides the fallback chain. The bulk workers pass
+    ``BATCH_REVIEW_MODELS`` so a full-universe run does not bill at Neon rates.
+
+    ``known_stale`` is for the bulk workers: their own check found the stored
+    review older than the latest fiscal period (see ``cached_review``).
+
+    With ``INVESTA_AI_REVIEW_PROVIDER=anthropic`` the review goes to Claude
+    (server/claude_reviews.py) first, and the Gemini chain is the fallback.
+
+    All screener-cache reads/writes go through the global screener DB.
+    """
+    logging.info(
+        f"AI Analysis: Generating review for {symbol} (force_refresh={force_refresh})"
+    )
+    fund_data = fund_data or {}
+    ratios_data = ratios_data or {}
+
+    served, stale_result, cached_provenance = cached_review(
+        symbol, fund_data, force_refresh, known_stale=known_stale
+    )
+    if served is not None:
+        return served
+
+    if claude_reviews.review_provider() == "anthropic":
+        claude_result = _claude_review(
+            symbol, fund_data, ratios_data, stale_result, cached_provenance
+        )
+        if claude_result is not None:
+            return claude_result
+        logging.warning(f"AI Analysis: falling back to Gemini for {symbol}.")
+
     # --- API Logic ---
     api_key = config.GEMINI_API_KEY
     if not api_key:
         return {"error": "GEMINI_API_KEY not found in environment."}
 
-    # Extract key metrics for the prompt
-    metrics = {
-        "Market Cap": fund_data.get("marketCap"),
-        "Trailing P/E": fund_data.get("trailingPE"),
-        "Forward P/E": fund_data.get("forwardPE"),
-        "Dividend Yield": fund_data.get("dividendYield"),
-        "ROE": ratios_data.get("Return on Equity (ROE) (%)"),
-        "Gross Margin": ratios_data.get("Gross Profit Margin (%)"),
-        "Net Margin": ratios_data.get("Net Profit Margin (%)"),
-        "Debt/Equity": ratios_data.get("Debt-to-Equity Ratio"),
-        "Current Ratio": ratios_data.get("Current Ratio"),
-        "Beta": fund_data.get("beta"),
-        "Summary": fund_data.get("longBusinessSummary", "No summary available")[:1000],
-    }
-
-    # Get current date for temporal context (market clock, not server local time)
-    current_date_str = get_est_today().strftime("%B %d, %Y")
-
-    prompt = f"""
-You are evaluating {symbol} for a quality-and-value investor in the tradition of Buffett, Munger, and Phil Fisher. The investor wants a small number of great businesses bought below intrinsic value and held for a very long time. Analyse this business accordingly — do NOT frame your answer around short-term trading, technicals, momentum, or analyst price-target consensus.
-
-Today is {current_date_str}.
-
-Use the financial data below AND your web access to recent news, earnings, and disclosures.
-
-Financial Data:
-{json.dumps(metrics, indent=2)}
-
-Score the following dimensions 1–10, where 10 is "this is the kind of business Buffett would own forever":
-
-1. Moat — Durability of competitive advantage. Look for: structural cost advantages, network effects, switching costs, intangible assets (brand, regulation, IP), efficient scale. Penalise commodity-like businesses, narrow or fading advantages.
-2. Financial Strength — Balance-sheet quality, debt levels relative to owner earnings, interest coverage, cash conversion. A strong moat means little if the balance sheet is fragile.
-3. Predictability — Stability and predictability of revenue and free cash flow over the cycle. Cyclical, project-based, or commodity-exposed businesses score lower regardless of recent results.
-4. Growth — Sustainable, capital-efficient growth in owner earnings. High-growth businesses that destroy capital (low ROIC, dilution) score lower than slow-growing businesses that compound capital at high rates of return.
-
-In addition:
-- Market Sentiment (0–100) — Read of current news and disclosures. Important for context, not a primary signal.
-- Upcoming Catalysts — 2–3 concrete fundamental events (earnings, product/regulatory milestones, capital allocation events) occurring AFTER {current_date_str}.
-
-In the analysis text:
-- Cite specific business mechanics, not stock-price commentary.
-- If you see signs of fundamental deterioration (margin compression, capital misallocation, governance issues), say so plainly.
-- Do not recommend the position based on "technical breakout" or "analyst upgrades".
-- The summary should be a one-or-two-sentence verdict on the BUSINESS — not the stock chart.
-
-Return STRICT JSON only:
-{{
-  "scorecard": {{
-    "moat": 0.0,
-    "financial_strength": 0.0,
-    "predictability": 0.0,
-    "growth": 0.0
-  }},
-  "analysis": {{
-    "moat": "...",
-    "financial_strength": "...",
-    "predictability": "...",
-    "growth_perspective": "..."
-  }},
-  "summary": "One-or-two-sentence verdict on the business.",
-  "sentiment": 50.0,
-  "catalysts": [
-    {{"event": "Event name", "date": "Estimated date", "impact": "High/Medium/Low"}}
-  ]
-}}
-No markdown, no commentary outside the JSON.
-"""
+    prompt = build_review_prompt(symbol, fund_data, ratios_data)
 
     # Base payload without tools
     base_payload = {
@@ -387,71 +629,15 @@ No markdown, no commentary outside the JSON.
                 result["search_grounded"] = bool(grounding.get("webSearchQueries"))
                 result["generated_at"] = get_est_now().isoformat()
 
-                # Keep the review(s) this one is about to overwrite, so the
-                # clients can compare. Never allowed to cost the new review.
-                try:
-                    replaced = []
-                    if stale_result:
-                        replaced.append(
-                            _with_provenance(stale_result, cached_provenance)
-                        )
-                    row = get_cached_screener_results([symbol]).get(symbol.upper())
-                    if row and row.get("ai_summary"):
-                        db_review = reconstruct_from_db(row)
-                        same = bool(stale_result) and stale_result.get(
-                            "summary"
-                        ) == db_review.get("summary")
-                        replaced.append(
-                            _with_provenance(
-                                db_review, cached_provenance if same else None
-                            )
-                        )
-                    new_summary = (result.get("summary") or "").strip()
-                    replaced = [
-                        r
-                        for r in replaced
-                        if (r.get("summary") or "").strip() != new_summary
-                    ]
-                    if replaced:
-                        kept = ai_review_history.archive(symbol, replaced)
-                        logging.info(
-                            f"AI Analysis: kept {kept} earlier review(s) of {symbol}."
-                        )
-                except Exception as e_hist:
-                    logging.warning(
-                        f"AI Analysis: could not keep the earlier review of {symbol}: {e_hist}"
-                    )
-
-                # Save to cache
-                try:
-                    metadata = {
-                        "lastFiscalYearEnd": fund_data.get("lastFiscalYearEnd"),
-                        "mostRecentQuarter": fund_data.get("mostRecentQuarter"),
-                        "generated_at": get_est_now().isoformat(),
-                    }
-                    with open(cache_path, "w") as f:
-                        json.dump(
-                            {
-                                "timestamp": time.time(),
-                                "analysis": result,
-                                "model_used": model,
-                                "search_included": current_search_setting,
-                                "metadata": metadata,
-                            },
-                            f,
-                        )
-
-                    # Sync to global screener cache
-                    try:
-                        from db_utils import update_ai_review_in_cache
-
-                        update_ai_review_in_cache(symbol, result, info=fund_data)
-                    except Exception as e_db:
-                        logging.warning(
-                            f"Failed to sync AI review to DB cache for {symbol}: {e_db}"
-                        )
-                except Exception as e_save:
-                    logging.warning(f"Failed to save cache for {symbol}: {e_save}")
+                save_new_review(
+                    symbol,
+                    result,
+                    fund_data,
+                    model=model,
+                    search_included=current_search_setting,
+                    stale_result=stale_result,
+                    cached_provenance=cached_provenance,
+                )
 
                 return _with_provenance(result, None)
 

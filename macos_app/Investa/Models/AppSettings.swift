@@ -29,6 +29,10 @@ struct AppSettings: Codable, Sendable {
     let secThApiKey: String?
     let botApiKey: String?
     let tiingoApiKey: String?
+    /// Optional; unset, Claude reviews use the server's `ant auth login`.
+    let anthropicApiKey: String?
+    /// Which provider writes AI stock reviews: "gemini" (default) or "anthropic".
+    let aiReviewProvider: String?
 
     enum CodingKeys: String, CodingKey {
         case availableCurrencies = "available_currencies"
@@ -56,6 +60,8 @@ struct AppSettings: Codable, Sendable {
         case secThApiKey = "sec_th_api_key"
         case botApiKey = "bot_api_key"
         case tiingoApiKey = "tiingo_api_key"
+        case anthropicApiKey = "anthropic_api_key"
+        case aiReviewProvider = "ai_review_provider"
     }
 
     /// Manual price overrides flattened to symbol → price (handles both the bare
