@@ -1,7 +1,72 @@
 import SwiftUI
 
-/// Activity counts + per-currency cash-flow cards (mirrors transactions/TxKpiStrip.tsx).
-/// Sums are never converted across currencies — there's no per-transaction FX.
+/// The figures behind the Transactions summary card
+/// (mirrors web_app/components/transactions/txSummary.ts).
+struct TxSummary {
+    /// Cash moved in one currency. Currencies are never combined: a
+    /// transaction carries no FX rate.
+    struct Flow: Identifiable {
+        let currency: String
+        /// Every transaction in the currency, trades included; orders the currencies.
+        var count = 0
+        var inflow = 0.0
+        var outflow = 0.0
+        var fees = 0.0
+        var tax = 0.0
+        var net: Double { inflow - outflow }
+        var id: String { currency }
+    }
+
+    var total = 0
+    var buy = 0
+    var sell = 0
+    var dividend = 0
+    var interest = 0
+    var deposit = 0
+    var withdrawal = 0
+    /// Everything else (tax, fees, transfers, splits), so the groups add up to `total`.
+    var other = 0
+    var flows: [Flow] = []
+
+    init(_ transactions: [Transaction], preferredCurrency: String) {
+        var byCurrency: [String: Flow] = [:]
+        for tx in transactions {
+            total += 1
+            let type = tx.type.lowercased()
+            let currency = tx.localCurrency.uppercased()
+            let amount = abs(tx.totalAmount)
+            var flow = byCurrency[currency] ?? Flow(currency: currency)
+            flow.count += 1
+            // Cash flow counts only non-trade money movements; a buy or sell
+            // cancels against its own cash leg.
+            switch type {
+            case "buy": buy += 1
+            case "sell": sell += 1
+            case "dividend": dividend += 1; flow.inflow += amount
+            case "interest": interest += 1; flow.inflow += amount
+            case "deposit": deposit += 1; flow.inflow += amount
+            case "withdrawal": withdrawal += 1; flow.outflow += amount
+            case "tax": other += 1; flow.tax += amount; flow.outflow += amount
+            case "fees": other += 1; flow.fees += amount; flow.outflow += amount
+            default: other += 1
+            }
+            if type != "fees" { flow.fees += abs(tx.commission) }
+            byCurrency[currency] = flow
+        }
+        let preferred = preferredCurrency.uppercased()
+        flows = byCurrency.values
+            // A currency that only appears in trades has no cash flow to show.
+            .filter { $0.inflow > 0.001 || $0.outflow > 0.001 || $0.fees > 0.001 || $0.tax > 0.001 }
+            .sorted { a, b in
+                if (a.currency == preferred) != (b.currency == preferred) { return a.currency == preferred }
+                if a.count != b.count { return a.count > b.count }
+                return a.currency < b.currency
+            }
+    }
+}
+
+/// Transactions summary: what the cash did in each currency, then what the
+/// transactions were (mirrors transactions/TxKpiStrip.tsx).
 struct TxKpiStrip: View {
     let transactions: [Transaction]
     let preferredCurrency: String
@@ -9,75 +74,36 @@ struct TxKpiStrip: View {
     /// Width offered to the card's content; 0 until measured, which keeps it stacked.
     @State private var contentWidth: CGFloat = 0
 
-    private struct Bucket { var count = 0; var inflow = 0.0; var outflow = 0.0; var fees = 0.0; var tax = 0.0; var traded = 0.0 }
-    private struct Row: Identifiable { let currency: String; let b: Bucket; var netFlow: Double { b.inflow - b.outflow }; var id: String { currency } }
-    private struct Counts { var total = 0; var buy = 0; var sell = 0; var dividend = 0; var interest = 0; var deposit = 0; var withdrawal = 0; var tax = 0; var fees = 0 }
-
-    private var computed: (counts: Counts, rows: [Row]) {
-        var counts = Counts()
-        var byCcy: [String: Bucket] = [:]
-        for tx in transactions {
-            counts.total += 1
-            let t = tx.type.lowercased()
-            let ccy = tx.localCurrency.uppercased()
-            let amount = abs(tx.totalAmount)
-            let fee = abs(tx.commission)
-            switch t {
-            case "buy": counts.buy += 1
-            case "sell": counts.sell += 1
-            case "dividend": counts.dividend += 1
-            case "interest": counts.interest += 1
-            case "deposit": counts.deposit += 1
-            case "withdrawal": counts.withdrawal += 1
-            case "tax": counts.tax += 1
-            case "fees": counts.fees += 1
-            default: break
-            }
-            var b = byCcy[ccy] ?? Bucket()
-            b.count += 1
-            switch t {
-            case "deposit", "dividend", "interest": b.inflow += amount
-            case "withdrawal": b.outflow += amount
-            case "tax": b.tax += amount; b.outflow += amount
-            case "fees": b.fees += amount; b.outflow += amount
-            case "buy", "sell": b.traded += amount
-            default: break
-            }
-            if fee > 0 && t != "fees" { b.fees += fee }
-            byCcy[ccy] = b
-        }
-        let preferred = preferredCurrency.uppercased()
-        let allRows: [Row] = byCcy.map { Row(currency: $0.key, b: $0.value) }
-        let active: [Row] = allRows.filter { row in
-            let b = row.b
-            return abs(row.netFlow) > 0.001 || b.fees > 0.001 || b.tax > 0.001 || b.inflow > 0.001 || b.outflow > 0.001
-        }
-        let rows: [Row] = active.sorted { a, b in
-            if a.currency == preferred && b.currency != preferred { return true }
-            if b.currency == preferred && a.currency != preferred { return false }
-            return a.b.count > b.b.count
-        }
-        return (counts, rows)
-    }
-
-    private func compact(_ v: Double) -> String {
-        let a = abs(v)
-        if a >= 1_000_000 { return String(format: "%.2fM", v / 1_000_000) }
-        if a >= 10_000 { return String(format: "%.1fK", v / 1_000) }
-        if a >= 100 { return Int(v.rounded()).formatted() }
-        return String(format: "%.2f", v)
+    private struct Group: Identifiable {
+        let label: String
+        let value: Int
+        let detail: String
+        var id: String { label }
     }
 
     var body: some View {
-        let c = computed
-        // One decision for the whole card, so the activity columns and the
-        // currency figures under them change shape together.
-        let stacked = prefersStackedLayout(measuredWidth: contentWidth, needs: 560)
+        let summary = TxSummary(transactions, preferredCurrency: preferredCurrency)
+        let stacked = prefersStackedLayout(measuredWidth: contentWidth, needs: 620)
+        let groups = [
+            Group(label: "Trades", value: summary.buy + summary.sell,
+                  detail: "\(summary.buy.formatted()) buys · \(summary.sell.formatted()) sells"),
+            Group(label: "Income", value: summary.dividend + summary.interest,
+                  detail: "\(summary.dividend.formatted()) div · \(summary.interest.formatted()) int"),
+            Group(label: "Cash", value: summary.deposit + summary.withdrawal,
+                  detail: "\(summary.deposit.formatted()) in · \(summary.withdrawal.formatted()) out"),
+            Group(label: "Other", value: summary.other, detail: "Tax, fees, transfers"),
+        ]
         return VStack(alignment: .leading, spacing: 12) {
-            if stacked { activityGrid(c.counts) } else { activityLine(c.counts) }
-            if !c.rows.isEmpty {
+            if !summary.flows.isEmpty {
+                LazyVGrid(columns: columns(stacked ? 1 : min(summary.flows.count, 2), spacing: 32),
+                          alignment: .leading, spacing: 16) {
+                    ForEach(summary.flows) { flowBlock($0) }
+                }
                 Rectangle().fill(Color.line).frame(height: 1)
-                ledger(c.rows, stacked: stacked)
+            }
+            LazyVGrid(columns: columns(stacked ? 2 : 4, spacing: stacked ? 24 : 32),
+                      alignment: .leading, spacing: 12) {
+                ForEach(groups) { groupCell($0) }
             }
         }
         .readingContainerWidth { contentWidth = $0 }
@@ -86,177 +112,85 @@ struct TxKpiStrip: View {
         .card(.standard)
     }
 
-    /// Wide: the counts on one wrapping line.
-    private func activityLine(_ counts: Counts) -> some View {
-        WrappingRow(spacing: 16, lineSpacing: 6) {
-            SectionLabel(title: "Activity")
-            activity(counts.total.formatted(), "transactions")
-            if counts.buy + counts.sell > 0 {
-                HStack(spacing: 4) { activity(counts.buy.formatted(), "buys"); Text("/").foregroundStyle(.tertiary); activity(counts.sell.formatted(), "sells") }
-            }
-            if counts.dividend + counts.interest > 0 {
-                HStack(spacing: 4) {
-                    activity(counts.dividend.formatted(), "div", tint: .up)
-                    if counts.interest > 0 { Text("·").foregroundStyle(.tertiary); activity(counts.interest.formatted(), "int", tint: .up) }
-                }
-            }
-            if counts.deposit + counts.withdrawal > 0 { activity((counts.deposit + counts.withdrawal).formatted(), "cash flows") }
-        }
+    private func columns(_ count: Int, spacing: CGFloat) -> [GridItem] {
+        Array(repeating: GridItem(.flexible(minimum: 0), spacing: spacing, alignment: .top), count: count)
     }
 
-    /// Narrow: the total beside the label, then four columns on the same
-    /// tracks as the In / Out / Fees / Tax figures below, so the card reads as
-    /// one grid instead of a line of counts wrapping wherever it runs out.
-    private func activityGrid(_ counts: Counts) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionLabel(title: "Activity")
+    /// One currency: the net, how in and out compare, and what fees and tax cost.
+    private func flowBlock(_ flow: TxSummary.Flow) -> some View {
+        let money = { (value: Double) in compact(value, currency: flow.currency) }
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\(flow.currency) net cash flow").appFont(.subheadline).foregroundStyle(Color.ink2)
                 Spacer(minLength: 8)
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(counts.total.formatted()).appFont(.headline).monospacedDigit()
-                    Text("transactions").appFont(.caption).foregroundStyle(.secondary)
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                Text("\(flow.net >= 0 ? "+" : "−")\(money(flow.net))")
+                    .appFont(.title3.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(flow.net >= 0 ? Color.up : Color.down)
+                    .layoutPriority(1)
             }
-            // Labels and figures as two rows rather than four label-over-figure
-            // cells: a label that has to shrink ("CASH FLOWS" on a small phone)
-            // then can't lift its figure out of line with the others.
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    ForEach(["Buys", "Sells", "Div · int", "Cash flows"], id: \.self) { label in
-                        SectionLabel(title: label)
-                            .allowsTightening(true)
-                            .minimumScaleFactor(0.7)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    count(counts.buy.formatted())
-                    count(counts.sell.formatted())
-                    count("\(counts.dividend.formatted()) · \(counts.interest.formatted())", tone: .up)
-                    count((counts.deposit + counts.withdrawal).formatted())
-                }
+            if flow.inflow + flow.outflow > 0 { flowBar(flow) }
+            pair(("In", money(flow.inflow)), ("Out", money(flow.outflow)))
+            if flow.fees > 0.001 || flow.tax > 0.001 {
+                pair(("Fees", money(flow.fees)), ("Tax", money(flow.tax)))
             }
         }
-    }
-
-    /// One row per currency with shared columns (mirrors the web ledger). Below
-    /// `needs` each currency stacks: tag + net on one line, the four figures under it.
-    @ViewBuilder
-    private func ledger(_ rows: [Row], stacked: Bool) -> some View {
-        if stacked {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
-                    if i > 0 { Rectangle().fill(Color.line).frame(height: 1) }
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            currencyTag(row.currency)
-                            Spacer(minLength: 8)
-                            // The arrow alone doesn't say what the figure is;
-                            // the wide grid has a column header for it.
-                            SectionLabel(title: "Net")
-                            netFigure(row, fillsColumn: false)
-                        }
-                        HStack(alignment: .top, spacing: 12) {
-                            figure(row.b.inflow, label: "In")
-                            figure(row.b.outflow, label: "Out")
-                            figure(row.b.fees, label: "Fees", tone: .warn)
-                            figure(row.b.tax, label: "Tax", tone: .warn)
-                        }
-                    }
-                    .padding(.vertical, 10)
-                }
-            }
-        } else {
-            Grid(alignment: .trailing, horizontalSpacing: 16, verticalSpacing: 10) {
-                GridRow {
-                    // The tag column is only as wide as "USD"; the one-word header
-                    // sets its width instead of being squeezed into it.
-                    header("Currency", alignment: .leading).fixedSize().gridColumnAlignment(.leading)
-                    header("Net cash flow")
-                    header("In")
-                    header("Out")
-                    header("Fees")
-                    header("Tax")
-                }
-                ForEach(rows) { row in
-                    Rectangle().fill(Color.line).frame(height: 1).gridCellUnsizedAxes(.horizontal)
-                    GridRow {
-                        currencyTag(row.currency)
-                        netFigure(row)
-                        figure(row.b.inflow)
-                        figure(row.b.outflow)
-                        figure(row.b.fees, tone: .warn)
-                        figure(row.b.tax, tone: .warn)
-                    }
-                }
-            }
-        }
-    }
-
-    private func activity(_ value: String, _ label: String, tint: Color = .primary) -> some View {
-        HStack(spacing: 4) {
-            Text(value).appFont(.callout.weight(.semibold)).foregroundStyle(tint).monospacedDigit()
-            Text(label).appFont(.caption2).foregroundStyle(.secondary)
-        }
-        .fixedSize(horizontal: true, vertical: false)
-    }
-
-    private func header(_ title: String, alignment: Alignment = .trailing) -> some View {
-        Text(title).appFont(.caption2).foregroundStyle(Color.ink3)
-            .lineLimit(1).minimumScaleFactor(0.7)
-            .frame(maxWidth: alignment == .leading ? nil : .infinity, alignment: alignment)
-    }
-
-    private func currencyTag(_ code: String) -> some View {
-        // An unbreakable word with no line limit *demands* its width rather
-        // than preferring it.
-        Text(code).appFont(.caption2.weight(.semibold)).tracking(0.8).lineLimit(1)
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(Color.inset, in: RoundedRectangle(cornerRadius: 4))
-    }
-
-    /// `fillsColumn` right-aligns it in a grid column; beside its label in the
-    /// stacked header it keeps its own width, so the label stays next to it.
-    private func netFigure(_ row: Row, fillsColumn: Bool = true) -> some View {
-        let positive = row.netFlow >= 0
-        return HStack(spacing: 4) {
-            Image(systemName: positive ? "arrow.down.right" : "arrow.up.right").imageScale(.small)
-            Text("\(positive ? "+" : "−")\(compact(abs(row.netFlow)))").appFont(.title3.weight(.semibold)).monospacedDigit()
-        }
-        .foregroundStyle(positive ? Color.up : Color.down)
-        // On the stack, so a figure added beside it can't opt out. Both parts:
-        // `lineLimit(1)` alone converts the wrap into an ellipsis, and half a
-        // net figure is a different number.
+        // On the stack, so a figure added later can't opt out of either half.
         .lineLimit(1)
         .minimumScaleFactor(0.6)
-        .frame(maxWidth: fillsColumn ? .infinity : nil, alignment: .trailing)
     }
 
-    /// A figure in the narrow activity grid — the same width and type as a
-    /// stacked `figure`, so the columns line up with the currency rows.
-    private func count(_ value: String, tone: Color = .primary) -> some View {
-        Text(value).appFont(.callout.weight(.medium)).monospacedDigit().foregroundStyle(tone)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// One figure cell. The label is only drawn in the stacked layout — in the
-    /// grid the header row names the column.
-    private func figure(_ value: Double, label: String? = nil, tone: Color = .primary) -> some View {
-        let has = value > 0.001
-        return VStack(alignment: label == nil ? .trailing : .leading, spacing: 2) {
-            if let label { SectionLabel(title: label) }
-            Text(has ? compact(value) : "—")
-                .appFont(.callout.weight(.medium)).monospacedDigit()
-                .foregroundStyle(has ? tone : Color.secondary.opacity(0.4))
+    /// In against out, as shares of everything that moved.
+    private func flowBar(_ flow: TxSummary.Flow) -> some View {
+        GeometryReader { geo in
+            let both = flow.inflow > 0 && flow.outflow > 0
+            let usable = max(0, geo.size.width - (both ? 2 : 0))
+            let share = flow.inflow / (flow.inflow + flow.outflow)
+            HStack(spacing: 2) {
+                if flow.inflow > 0 { Capsule().fill(Color.up).frame(width: usable * share) }
+                if flow.outflow > 0 { Capsule().fill(Color.ink3.opacity(0.4)) }
+            }
         }
-        // Four of these share a line, so at an accessibility size they have to
-        // shrink rather than wrap into each other.
+        .frame(height: 6)
+        .accessibilityHidden(true)
+    }
+
+    private func pair(_ left: (String, String), _ right: (String, String)) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            figure(left.0, left.1)
+            Spacer(minLength: 8)
+            figure(right.0, right.1)
+        }
+    }
+
+    private func figure(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(label).foregroundStyle(.secondary)
+            Text(value).fontWeight(.medium).monospacedDigit()
+        }
+        .appFont(.subheadline)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func groupCell(_ group: Group) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(group.label).foregroundStyle(Color.ink2)
+                Spacer(minLength: 4)
+                Text(group.value.formatted()).fontWeight(.semibold).monospacedDigit()
+            }
+            .appFont(.subheadline)
+            Text(group.detail).appFont(.caption2).foregroundStyle(.secondary).monospacedDigit()
+        }
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .frame(maxWidth: .infinity, alignment: label == nil ? .trailing : .leading)
+        .minimumScaleFactor(0.6)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func compact(_ value: Double, currency: String) -> String {
+        let a = abs(value)
+        let symbol = Fmt.symbol(currency)
+        if a >= 1_000_000 { return symbol + String(format: "%.2fM", a / 1_000_000) }
+        if a >= 10_000 { return symbol + String(format: "%.1fK", a / 1_000) }
+        return symbol + a.formatted(.number.precision(.fractionLength(0...(a >= 100 ? 0 : 2))))
     }
 }

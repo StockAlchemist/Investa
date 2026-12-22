@@ -100,5 +100,22 @@ final class PhoneCardWidthTests: XCTestCase {
             }
         }
     }
+
+    func testTransactionsSummaryFitsPhone() {
+        // Large figures in both currencies, and counts in the thousands.
+        let rows = ["USD", "THB"].flatMap { currency in
+            ["Buy", "Sell", "Dividend", "Interest", "Deposit", "Withdrawal", "Tax", "Fees"].flatMap { type in
+                (0..<1111).map { _ in
+                    Transaction(id: nil, date: "2026-01-15", account: "Taxable", symbol: "$CASH", type: type,
+                                quantity: 1, pricePerShare: 1, commission: 1, totalAmount: 88_888,
+                                localCurrency: currency)
+                }
+            }
+        }
+        let card = TxKpiStrip(transactions: rows, preferredCurrency: "USD")
+        for size in [DynamicTypeSize.large, .xLarge, .xxLarge, .xxxLarge] {
+            XCTAssertLessThanOrEqual(width(of: card, size: size), offered, "at \(size)")
+        }
+    }
 }
 #endif
