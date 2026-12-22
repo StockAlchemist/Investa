@@ -45,3 +45,39 @@ test('a wide window still shows every optional item', async ({ page }) => {
     await expect(header.getByText(/^Calculated /)).toBeVisible();
     await expect(header.getByText('S&P', { exact: true })).toBeVisible();
 });
+
+// The index tiles take whatever room the bar has left, so a laptop-width
+// window (USD, all accounts) still shows the first one whole, a wider one
+// shows more, and no tile is ever clipped, even in the widest configuration.
+async function slotState(page: Page) {
+    return page.getByTestId('index-slot').evaluate((slot) => {
+        const s = slot.getBoundingClientRect();
+        const tiles = [...slot.querySelectorAll('[data-index-tile]')];
+        return {
+            count: tiles.length,
+            clipped: tiles.some((t) => {
+                const r = t.getBoundingClientRect();
+                return r.left < s.left - 0.5 || r.right > s.right + 0.5;
+            }),
+        };
+    });
+}
+
+for (const [width, atLeast] of [[1280, 1], [1440, 1], [1728, 3]] as const) {
+    test(`index tiles fill the room left at ${width}px`, async ({ page }) => {
+        await loginAsMockUser(page);
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto('/?section=dashboard');
+        await expect(page.locator('header:has(h1.page-title)').getByText('S&P', { exact: true })).toBeVisible();
+        await expect.poll(async () => (await slotState(page)).count).toBeGreaterThanOrEqual(atLeast);
+        expect((await slotState(page)).clipped).toBe(false);
+    });
+}
+
+for (const width of [1440, 1920]) {
+    test(`no index tile is clipped in the widest configuration at ${width}px`, async ({ page }) => {
+        await openWidest(page, width);
+        await page.waitForTimeout(500);
+        expect((await slotState(page)).clipped).toBe(false);
+    });
+}

@@ -165,7 +165,18 @@ export function PageHeader({
         </>
       )}
 
-      <div className="flex-1 min-w-0" />
+      {/* ── Market indices: they take whatever room the bar has left, showing
+           only the tiles that fit whole (the first to give way). ── */}
+      {indices ? (
+        <MarketIndicesBox
+          fit
+          indices={indices}
+          isFetching={isFetching ?? false}
+          onClick={onIndexClick ?? (() => {})}
+        />
+      ) : (
+        <div className="flex-1 min-w-0" />
+      )}
 
       {/* ── Right cluster: controls ── */}
       <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
@@ -174,17 +185,6 @@ export function PageHeader({
         <div className="hidden @min-[1000px]/hdr:block">
           <StockSearchBar currency={currency} />
         </div>
-
-        {/* Market indices ticker — the widest optional item, so the first to go */}
-        {indices && (
-          <div className="hidden @min-[1980px]/hdr:block">
-            <MarketIndicesBox
-              indices={indices}
-              isFetching={isFetching ?? false}
-              onClick={onIndexClick ?? (() => {})}
-            />
-          </div>
-        )}
 
         <span className="hidden @min-[1000px]/hdr:block w-px h-4 bg-border/70" />
 

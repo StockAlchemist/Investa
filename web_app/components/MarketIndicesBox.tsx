@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { ResponsiveContainer, AreaChart, Area, YAxis } from 'recharts';
 import { Loader2, TrendingUp, TrendingDown } from 'lucide-react';
 
@@ -16,6 +16,12 @@ interface MarketIndicesBoxProps {
     indices: Record<string, IndexData>;
     onClick: () => void;
     isFetching?: boolean;
+    /**
+     * Fill the space it is given and show only the tiles that fit whole,
+     * dropping them from the end. The title bar uses this so the tiles take
+     * whatever room the bar has left instead of appearing at one fixed width.
+     */
+    fit?: boolean;
 }
 
 const INDEX_COLORS: Record<string, string> = {
@@ -32,10 +38,47 @@ function getColor(name: string): string {
     return '#8E9099';
 }
 
-export default function MarketIndicesBox({ indices, onClick, isFetching = false }: MarketIndicesBoxProps) {
-    const indexList = Object.values(indices);
+export default function MarketIndicesBox({ indices, onClick, isFetching = false, fit = false }: MarketIndicesBoxProps) {
+    const allIndices = Object.values(indices);
+    const slotRef = useRef<HTMLDivElement>(null);
+    const tileWidths = useRef<Record<string, number>>({});
+    // Start with every tile so each one can be measured; the effect below
+    // then keeps as many as the slot holds.
+    const [shown, setShown] = useState(allIndices.length);
+    const names = allIndices.map(i => i.name).join('|');
 
-    return (
+    useLayoutEffect(() => {
+        if (!fit) return;
+        const slot = slotRef.current;
+        if (!slot) return;
+        const measure = () => {
+            slot.querySelectorAll<HTMLElement>('[data-index-tile]').forEach(el => {
+                tileWidths.current[el.dataset.indexTile!] = el.getBoundingClientRect().width;
+            });
+            const available = slot.clientWidth - 2; // the box's 1px border either side
+            let used = 0;
+            let count = 0;
+            for (const index of allIndices) {
+                const w = tileWidths.current[index.name];
+                if (w === undefined) { count = allIndices.length; break; } // not measured yet
+                if (used + w > available) break;
+                used += w;
+                count += 1;
+            }
+            setShown(prev => (prev === count ? prev : count));
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(slot);
+        // A tile widens when its price gains a digit, so watch the box too.
+        if (slot.firstElementChild) observer.observe(slot.firstElementChild);
+        return () => observer.disconnect();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [fit, names]);
+
+    const indexList = fit ? allIndices.slice(0, shown) : allIndices;
+
+    const box = (
         <div
             onClick={onClick}
             className="hidden md:flex items-stretch gap-0 h-11 rounded-control bg-card border border-border hover:border-input transition-colors group cursor-pointer overflow-hidden relative"
@@ -54,6 +97,7 @@ export default function MarketIndicesBox({ indices, onClick, isFetching = false 
                 return (
                     <div
                         key={index.name}
+                        data-index-tile={index.name}
                         className={`flex flex-col justify-center px-3 min-w-[96px] relative overflow-hidden ${idx > 0 ? 'border-l border-border' : ''}`}
                     >
                         {/* Sparkline background */}
@@ -101,6 +145,13 @@ export default function MarketIndicesBox({ indices, onClick, isFetching = false 
                     </div>
                 );
             })}
+        </div>
+    );
+
+    if (!fit) return box;
+    return (
+        <div ref={slotRef} data-testid="index-slot" className="flex-1 min-w-0 flex justify-end overflow-hidden">
+            {indexList.length > 0 && box}
         </div>
     );
 }
