@@ -38,6 +38,8 @@ class ReviewJob:
     universe: str
     fund_data: dict
     ratios: dict = field(default_factory=dict)
+    # The worker found the stored review older than the latest fiscal period.
+    known_stale: bool = False
 
 
 def _state_path() -> str:
@@ -221,7 +223,9 @@ def run_claude_batch(
         if job.symbol in pending:
             pending[job.symbol].append(job)
             continue
-        served, _, _ = ai_analyzer.cached_review(job.symbol, job.fund_data)
+        served, _, _ = ai_analyzer.cached_review(
+            job.symbol, job.fund_data, known_stale=job.known_stale
+        )
         if served is not None and "error" not in served:
             if not (dry_run or no_write):
                 save_to_universe(job.symbol, served, job.fund_data, job.universe)

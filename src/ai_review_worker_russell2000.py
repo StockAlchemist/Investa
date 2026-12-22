@@ -38,7 +38,7 @@ if current_dir not in sys.path:
 try:
     from market_data import get_shared_mdp
     from server.screener_service import get_russell2000_tickers
-    from server.ai_analyzer import generate_stock_review
+    from server.ai_analyzer import generate_stock_review, review_is_current
     from server.gemini_models import BATCH_REVIEW_MODELS
     from server.claude_reviews import review_provider
     from ai_review_batch import ReviewJob, run_claude_batch
@@ -90,58 +90,64 @@ def exit_due_to_quota(target_hour=QUOTA_RESET_HOUR):
     sys.exit(1)
 
 
-def check_if_review_exists(
+def review_status(
     symbol: str, fund_data: dict = None, universe: str = "russell2000"
-) -> bool:
-    """
-    Checks if a valid AI review already exists for the symbol in the cache for the specified universe.
-    Performs smart invalidation based on fiscal year/quarter data.
+) -> str:
+    """Whether ``symbol`` needs a review in ``universe``: "current", "missing"
+    or "stale" (written for an earlier fiscal period than ``fund_data``).
+
+    Staleness is judged from the period recorded with the review itself
+    (``ai_analyzer.review_is_current``) where it is known. The row's own
+    ``last_fiscal_year_end`` / ``most_recent_quarter`` is only a fallback:
+    every intrinsic-value and price refresh restamps it with the live period.
     """
     conn = _open_screener_conn()
     if not conn:
-        return False
+        return "missing"
 
     try:
-        # Direct SQL query to check specific universe cache
-        # We need to handle the composite PK (symbol, universe) effectively
         row = sql_store.cached_ai_review(conn, symbol, universe)
         conn.close()
-
-        if row:
-            summary_text = row[0] if row[0] else ""
-            cached_fy_end = row[1]
-            cached_mrq = row[2]
-
-            has_review = bool(summary_text)
-
-            # --- FAILURE DETECTION ---
-            if has_review:
-                if "error" in summary_text.lower() or len(summary_text) < 20:
-                    logging.warning(
-                        f"Invalidating cache for {symbol} ({universe}): AI Summary indicates failure or is too short."
-                    )
-                    return False
-
-            if has_review and fund_data:
-                # --- SMART INVALIDATION ---
-                live_fy_end = fund_data.get("lastFiscalYearEnd")
-                live_mrq = fund_data.get("mostRecentQuarter")
-
-                # If cached data timestamp identifiers are stale compared to live data,
-                # we declare the review as "not existing" to force a refresh.
-                if cached_fy_end != live_fy_end or cached_mrq != live_mrq:
-                    logging.info(
-                        f"Invalidating cache for {symbol} ({universe}): New financial data detected. Cached(FY={cached_fy_end}, Q={cached_mrq}) vs Live(FY={live_fy_end}, Q={live_mrq})"
-                    )
-                    return False
-
-            return has_review
-        return False
     except Exception as e:
         logging.error(f"Error checking review existence for {symbol}: {e}")
         if conn:
             conn.close()
-        return False
+        return "missing"
+
+    if not row:
+        return "missing"
+    summary_text = row[0] if row[0] else ""
+    if not summary_text:
+        return "missing"
+    # --- FAILURE DETECTION ---
+    if "error" in summary_text.lower() or len(summary_text) < 20:
+        logging.warning(
+            f"Invalidating cache for {symbol} ({universe}): AI Summary indicates failure or is too short."
+        )
+        return "missing"
+    if not fund_data:
+        return "current"
+
+    current = review_is_current(symbol, fund_data)
+    if current is None:
+        # Period not recorded: fall back to the row's own stamp.
+        current = (row[1], row[2]) == (
+            fund_data.get("lastFiscalYearEnd"),
+            fund_data.get("mostRecentQuarter"),
+        )
+    if not current:
+        logging.info(
+            f"Invalidating cache for {symbol} ({universe}): the review predates the latest fiscal period (FY={fund_data.get('lastFiscalYearEnd')}, Q={fund_data.get('mostRecentQuarter')})."
+        )
+        return "stale"
+    return "current"
+
+
+def check_if_review_exists(
+    symbol: str, fund_data: dict = None, universe: str = "russell2000"
+) -> bool:
+    """True when a review written for the current fiscal period exists."""
+    return review_status(symbol, fund_data, universe) == "current"
 
 
 def save_review_to_screener(
@@ -220,7 +226,11 @@ def update_intrinsic_value(
 
 
 def process_stock(
-    symbol: str, mdp, fund_data: dict, universe: str = "russell2000"
+    symbol: str,
+    mdp,
+    fund_data: dict,
+    universe: str = "russell2000",
+    known_stale: bool = False,
 ) -> bool:
     """
     Fetches data and generates review for a single stock.
@@ -245,6 +255,7 @@ def process_stock(
                 ratios,
                 use_search=USE_GROUNDING,
                 models=BATCH_REVIEW_MODELS,
+                known_stale=known_stale,
             )
         except Exception as e:
             logging.error(f"Failed to generate review for {symbol}: {e}")
@@ -294,14 +305,16 @@ def process_ticker_list(mdp, tickers: List[str], universe: str) -> int:
             fund_data = mdp.get_fundamental_data(yf_symbol)
 
             # Check cache with smart invalidation
-            if check_if_review_exists(symbol, fund_data, universe=universe):
-                # logging.info(f"Skipping {symbol} - Valid & Fresh review exists.")
+            status = review_status(symbol, fund_data, universe=universe)
+            if status == "current":
                 continue
 
             logging.info(
                 f"Review needed for {symbol} in {universe}. Starting generation."
             )
-            success = process_stock(symbol, mdp, fund_data, universe=universe)
+            success = process_stock(
+                symbol, mdp, fund_data, universe=universe, known_stale=status == "stale"
+            )
 
             if success == "QUOTA_EXHAUSTED":
                 logging.error("Hard quota exhausted. Exiting immediately.")
@@ -346,12 +359,17 @@ def collect_claude_jobs(
             if not fund_data:
                 logging.warning(f"Skipping {symbol}: No fundamental data found.")
                 continue
-            if check_if_review_exists(symbol, fund_data, universe=universe):
+            status = review_status(symbol, fund_data, universe=universe)
+            if status == "current":
                 continue
             statements, ratios = load_ratios(symbol, mdp)
             if write:
                 update_intrinsic_value(symbol, mdp, fund_data, statements, universe)
-            jobs.append(ReviewJob(symbol, universe, fund_data, ratios))
+            jobs.append(
+                ReviewJob(
+                    symbol, universe, fund_data, ratios, known_stale=status == "stale"
+                )
+            )
         except KeyboardInterrupt:
             raise
         except Exception as e:

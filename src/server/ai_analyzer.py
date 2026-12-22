@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import config
 from db_utils import get_cached_screener_results
-from server import ai_review_history, claude_reviews
+from server import ai_review_history, ai_review_period, claude_reviews
 from utils_time import get_est_now, get_est_today
 from server.gemini_models import (
     REVIEW_MODELS,
@@ -197,8 +197,40 @@ def _cache_path(symbol: str) -> str:
     return os.path.join(cache_dir, f"{symbol.upper()}_analysis.json")
 
 
+def _disk_period(symbol: str) -> tuple | None:
+    """The fiscal period the disk-cached review of ``symbol`` was written for."""
+    try:
+        with open(_cache_path(symbol)) as f:
+            meta = json.load(f).get("metadata") or {}
+    except (OSError, ValueError, AttributeError):
+        return None
+    return (meta.get("lastFiscalYearEnd"), meta.get("mostRecentQuarter"))
+
+
+def review_is_current(symbol: str, fund_data: dict | None) -> bool | None:
+    """Whether ``symbol``'s stored review was written for the fiscal period
+    ``fund_data`` describes: True, False, or None when that is unknown.
+
+    The period comes from ``ai_review_period`` (recorded with every new review),
+    else from the disk cache file. Compared the way the disk cache has always
+    compared it: a change in either the fiscal year end or the latest quarter
+    makes the review stale.
+    """
+    fund_data = fund_data or {}
+    live = (fund_data.get("lastFiscalYearEnd"), fund_data.get("mostRecentQuarter"))
+    if not live[0]:
+        return None
+    period = ai_review_period.recorded(symbol) or _disk_period(symbol)
+    if not period or not period[0]:
+        return None
+    return tuple(period) == live
+
+
 def cached_review(
-    symbol: str, fund_data: dict, force_refresh: bool = False
+    symbol: str,
+    fund_data: dict,
+    force_refresh: bool = False,
+    known_stale: bool = False,
 ) -> tuple[dict | None, dict | None, dict | None]:
     """A review that can be served without calling a model, if there is one.
 
@@ -206,6 +238,13 @@ def cached_review(
     disk-cached review while it is fresh (same fiscal period, within the TTL),
     else a usable screener-DB row, else None. ``stale_result`` and its
     provenance are what a new review would replace, kept for the history.
+
+    The DB row is not served when it was written for an earlier fiscal period
+    than ``fund_data`` describes (see ``review_is_current``), nor, when that
+    period is unknown, if the caller already found it stale
+    (``known_stale``: the bulk workers, whose own check saw the row's period
+    lag the live one). Serving it there would hand back the very review that
+    needs replacing, and the next save would restamp it as current.
     """
     fund_data = fund_data or {}
     # --- Caching Logic ---
@@ -283,7 +322,12 @@ def cached_review(
             logging.warning(f"Failed to read cache for {symbol}: {e_cache}")
 
     # --- DB CACHE CHECK (Fallback/Primary for sync with screener) ---
-    if not force_refresh:
+    current = None if force_refresh else review_is_current(symbol, fund_data)
+    if current is False or (current is None and known_stale):
+        logging.info(
+            f"AI Cache: stored review of {symbol} predates the latest fiscal period; not serving it from the DB."
+        )
+    elif not force_refresh:
         try:
             db_results = get_cached_screener_results([symbol])
             if symbol in db_results:
@@ -392,6 +436,11 @@ def save_new_review(
             from db_utils import update_ai_review_in_cache
 
             update_ai_review_in_cache(symbol, result, info=fund_data)
+            # Only once the DB holds the new review: recorded earlier, a failed
+            # write would leave the old review marked current.
+            ai_review_period.record(
+                symbol, fund_data, result.get("generated_at"), model
+            )
         except Exception as e_db:
             logging.warning(
                 f"Failed to sync AI review to DB cache for {symbol}: {e_db}"
@@ -444,6 +493,7 @@ def generate_stock_review(
     force_refresh: bool = False,
     use_search: bool = True,
     models: list[str] | None = None,
+    known_stale: bool = False,
 ) -> dict:
     """
     Generates a comprehensive stock review using Gemini/Gemma models.
@@ -451,6 +501,9 @@ def generate_stock_review(
 
     ``models`` overrides the fallback chain. The bulk workers pass
     ``BATCH_REVIEW_MODELS`` so a full-universe run does not bill at Neon rates.
+
+    ``known_stale`` is for the bulk workers: their own check found the stored
+    review older than the latest fiscal period (see ``cached_review``).
 
     With ``INVESTA_AI_REVIEW_PROVIDER=anthropic`` the review goes to Claude
     (server/claude_reviews.py) first, and the Gemini chain is the fallback.
@@ -464,7 +517,7 @@ def generate_stock_review(
     ratios_data = ratios_data or {}
 
     served, stale_result, cached_provenance = cached_review(
-        symbol, fund_data, force_refresh
+        symbol, fund_data, force_refresh, known_stale=known_stale
     )
     if served is not None:
         return served
