@@ -45,3 +45,11 @@ test('a wide window still shows every optional item', async ({ page }) => {
     await expect(header.getByText(/^Calculated /)).toBeVisible();
     await expect(header.getByText('S&P', { exact: true })).toBeVisible();
 });
+
+// The index tiles outrank the search box (the sidebar's ⌘K search covers it),
+// so a common laptop window — 1440px, a ~1160px bar beside the sidebar — still
+// shows them.
+test('a laptop-width window keeps the index tiles', async ({ page }) => {
+    const header = await openWidest(page, 1440);
+    await expect(header.getByText('S&P', { exact: true })).toBeVisible();
+});

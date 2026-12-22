@@ -90,10 +90,12 @@ export function PageHeader({
         // window: the sidebar takes ~230px of the window (more or less as it
         // collapses), so a window breakpoint let the items add up to more
         // than the bar had and pushed the account picker off the screen.
-        // Lowest priority goes first: index tiles, the "Calculated" time, the
-        // market-session badge, the value badge, then the search box (⌘K
-        // search stays in the sidebar). tests/e2e/header-width.spec.ts checks
-        // every desktop width.
+        // Lowest priority goes first: the "Calculated" time, the search box
+        // (⌘K search stays in the sidebar), the market-session badge, the
+        // index tiles, then the value badge. The index tiles outrank the
+        // search box because they are information the page shows nowhere
+        // else in the bar, while search has the sidebar's ⌘K.
+        // tests/e2e/header-width.spec.ts checks every desktop width.
         '@container/hdr',
         // Paper, lightly frosted so content scrolls under it; a hairline rule
         // only — no gradient.
@@ -135,8 +137,8 @@ export function PageHeader({
       {/* ── Market status + last updated ── */}
       {(session !== undefined || lastUpdated) && (
         <>
-          <span className="hidden @min-[1300px]/hdr:block w-px h-5 bg-border/70" />
-          <div className="hidden @min-[1300px]/hdr:flex items-center gap-2 shrink-0">
+          <span className="hidden @min-[1340px]/hdr:block w-px h-5 bg-border/70" />
+          <div className="hidden @min-[1340px]/hdr:flex items-center gap-2 shrink-0">
             {session !== undefined && (
               <span
                 data-testid="market-session-badge"
@@ -157,7 +159,7 @@ export function PageHeader({
               </span>
             )}
             {lastUpdated && (
-              <span className="hidden @min-[1540px]/hdr:inline text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+              <span className="hidden @min-[1760px]/hdr:inline text-xs text-muted-foreground tabular-nums whitespace-nowrap">
                 Calculated {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </span>
             )}
@@ -170,14 +172,15 @@ export function PageHeader({
       {/* ── Right cluster: controls ── */}
       <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
 
-        {/* Stock symbol search */}
-        <div className="hidden @min-[1000px]/hdr:block">
+        {/* Stock symbol search — below the index tiles in priority: the
+            sidebar's ⌘K search covers it when the bar is short of room */}
+        <div className="hidden @min-[1600px]/hdr:block">
           <StockSearchBar currency={currency} />
         </div>
 
-        {/* Market indices ticker — the widest optional item, so the first to go */}
+        {/* Market indices ticker */}
         {indices && (
-          <div className="hidden @min-[1980px]/hdr:block">
+          <div className="hidden @min-[1150px]/hdr:block">
             <MarketIndicesBox
               indices={indices}
               isFetching={isFetching ?? false}
@@ -186,7 +189,7 @@ export function PageHeader({
           </div>
         )}
 
-        <span className="hidden @min-[1000px]/hdr:block w-px h-4 bg-border/70" />
+        <span className={cn('hidden w-px h-4 bg-border/70', indices ? '@min-[1150px]/hdr:block' : '@min-[1600px]/hdr:block')} />
 
         {/* Tab layout configurator */}
         {layoutItems && layoutItems.length > 0 && (
