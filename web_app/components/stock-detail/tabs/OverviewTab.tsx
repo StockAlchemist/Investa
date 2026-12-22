@@ -384,7 +384,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                                 </div>
                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 whitespace-nowrap shrink-0">
                                     <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse" />
-                                    Gemini AI
+                                    {analysis?.model?.startsWith('claude') ? 'Claude AI' : 'Gemini AI'}
                                 </span>
                             </div>
                             {compositeScore !== null && compStyle && (

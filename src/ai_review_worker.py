@@ -8,6 +8,12 @@
  Usage:         Run from the 'src' directory or with 'src' in PYTHONPATH.
                 python ai_review_worker.py
 
+                With INVESTA_AI_REVIEW_PROVIDER=anthropic (or --provider
+                anthropic) every ticker needing a review goes into one Claude
+                Message Batches job (ai_review_batch.py) instead of one Gemini
+                call every 15 s. --symbols/--once/--dry-run/--no-write help test
+                it on a few tickers; see --help.
+
  Author:        Google Gemini
 
  Copyright:     (c) Investa Contributors 2026
@@ -15,6 +21,7 @@
  -------------------------------------------------------------------------------
 """
 
+import argparse
 import time
 import logging
 import os
@@ -33,6 +40,9 @@ try:
     from server.screener_service import get_sp500_tickers, get_sp400_tickers
     from server.ai_analyzer import generate_stock_review
     from server.gemini_models import BATCH_REVIEW_MODELS
+    from server.claude_reviews import review_provider
+    from ai_review_batch import ReviewJob, run_claude_batch
+    from dotenv import load_dotenv
     from financial_ratios import (
         calculate_key_ratios_timeseries,
         get_comprehensive_intrinsic_value,
@@ -153,6 +163,68 @@ def save_review_to_screener(
         logging.error(f"Error saving review to screener for {symbol}: {e}")
 
 
+def load_ratios(symbol: str, mdp):
+    """Annual statements and the latest key ratios for ``symbol``.
+
+    Returns ``((financials, balance_sheet, cashflow), ratios)``; ratios is {}
+    when the statements are missing or the calculation fails.
+    """
+    yf_symbol = symbol
+    financials_df = mdp.get_financials(yf_symbol, "annual")
+    balance_sheet_df = mdp.get_balance_sheet(yf_symbol, "annual")
+    cashflow_df = mdp.get_cashflow(yf_symbol, "annual")
+
+    ratios = {}
+    if (
+        financials_df is not None
+        and not financials_df.empty
+        and balance_sheet_df is not None
+        and not balance_sheet_df.empty
+    ):
+        try:
+            ratios_df = calculate_key_ratios_timeseries(
+                financials_df, balance_sheet_df, cashflow_df
+            )
+            if not ratios_df.empty:
+                ratios = ratios_df.iloc[0].to_dict()
+        except Exception as e:
+            logging.warning(f"Ratio calculation failed for {symbol}: {e}")
+    return (financials_df, balance_sheet_df, cashflow_df), ratios
+
+
+def update_intrinsic_value(
+    symbol: str, mdp, fund_data: dict, statements, universe: str
+):
+    """Compute the intrinsic value and store it in the screener cache."""
+    yf_symbol = symbol
+    financials_df, balance_sheet_df, cashflow_df = statements
+    try:
+        logging.info(f"Calculating intrinsic value for {symbol}...")
+        iv_results = get_comprehensive_intrinsic_value(
+            fund_data,
+            financials_df,
+            balance_sheet_df,
+            cashflow_df,
+            prices_df=load_price_history_for_multiples(mdp, yf_symbol),
+        )
+
+        # 6. Update Cache with Intrinsic Value
+        update_intrinsic_value_in_cache(
+            symbol,
+            iv_results.get("average_intrinsic_value"),
+            iv_results.get("margin_of_safety_pct"),
+            fund_data.get("lastFiscalYearEnd"),
+            fund_data.get("mostRecentQuarter"),
+            info=fund_data,
+            universe=universe,
+        )
+        logging.info(f"Updated intrinsic value cache for {symbol}.")
+    except Exception as iv_e:
+        logging.error(
+            f"Failed to calculate/update intrinsic value for {symbol}: {iv_e}"
+        )
+
+
 def process_stock(
     symbol: str, mdp, fund_data: dict, universe: str = "sp500"
 ) -> Union[bool, str]:
@@ -164,34 +236,13 @@ def process_stock(
     try:
         logging.info(f"Processing {symbol} ({universe})...")
 
-        # 1. Map Symbol
-        yf_symbol = symbol
-
         # 2. Validate Fundamentals
         if not fund_data:
             logging.warning(f"Skipping {symbol}: No fundamental data found.")
             return True  # Treat as "done" so we don't retry endlessly
 
         # 3. Fetch Financials for Ratios AND Intrinsic Value
-        financials_df = mdp.get_financials(yf_symbol, "annual")
-        balance_sheet_df = mdp.get_balance_sheet(yf_symbol, "annual")
-        cashflow_df = mdp.get_cashflow(yf_symbol, "annual")
-
-        ratios = {}
-        if (
-            financials_df is not None
-            and not financials_df.empty
-            and balance_sheet_df is not None
-            and not balance_sheet_df.empty
-        ):
-            try:
-                ratios_df = calculate_key_ratios_timeseries(
-                    financials_df, balance_sheet_df, cashflow_df
-                )
-                if not ratios_df.empty:
-                    ratios = ratios_df.iloc[0].to_dict()
-            except Exception as e:
-                logging.warning(f"Ratio calculation failed for {symbol}: {e}")
+        statements, ratios = load_ratios(symbol, mdp)
 
         # 4. Generate AI review
         try:
@@ -214,32 +265,8 @@ def process_stock(
 
         logging.info(f"Successfully generated/retrieved review for {symbol}.")
 
-        # 5. Calculate Intrinsic Value (Detailed Mode)
-        try:
-            logging.info(f"Calculating intrinsic value for {symbol}...")
-            iv_results = get_comprehensive_intrinsic_value(
-                fund_data,
-                financials_df,
-                balance_sheet_df,
-                cashflow_df,
-                prices_df=load_price_history_for_multiples(mdp, yf_symbol),
-            )
-
-            # 6. Update Cache with Intrinsic Value
-            update_intrinsic_value_in_cache(
-                symbol,
-                iv_results.get("average_intrinsic_value"),
-                iv_results.get("margin_of_safety_pct"),
-                fund_data.get("lastFiscalYearEnd"),
-                fund_data.get("mostRecentQuarter"),
-                info=fund_data,
-                universe=universe,
-            )
-            logging.info(f"Updated intrinsic value cache for {symbol}.")
-        except Exception as iv_e:
-            logging.error(
-                f"Failed to calculate/update intrinsic value for {symbol}: {iv_e}"
-            )
+        # 5-6. Intrinsic value into the screener cache
+        update_intrinsic_value(symbol, mdp, fund_data, statements, universe)
 
         # 7. Save Review to Screener Table
         save_review_to_screener(symbol, review, fund_data, universe=universe)
@@ -311,7 +338,79 @@ def process_ticker_list(mdp, tickers: List[str], universe: str) -> int:
     return processed_count
 
 
-def main():
+def collect_claude_jobs(
+    mdp, tickers: List[str], universe: str, write: bool = True
+) -> List[ReviewJob]:
+    """Every ticker in ``tickers`` that needs a review, ready for one batch.
+
+    The intrinsic value is refreshed here, as the Gemini path does after each
+    review, unless ``write`` is False (a dry run writes nothing).
+    """
+    jobs = []
+    for symbol in tickers:
+        try:
+            fund_data = mdp.get_fundamental_data(symbol)
+            if not fund_data:
+                logging.warning(f"Skipping {symbol}: No fundamental data found.")
+                continue
+            if check_if_review_exists(symbol, fund_data, universe=universe):
+                continue
+            statements, ratios = load_ratios(symbol, mdp)
+            if write:
+                update_intrinsic_value(symbol, mdp, fund_data, statements, universe)
+            jobs.append(ReviewJob(symbol, universe, fund_data, ratios))
+        except KeyboardInterrupt:
+            raise
+        except Exception as e:
+            logging.error(f"Error preparing {symbol} for the Claude batch: {e}")
+    logging.info(f"{len(jobs)} {universe} stocks need a review.")
+    return jobs
+
+
+def run_claude_pass(
+    mdp, universes, dry_run: bool = False, no_write: bool = False
+) -> int:
+    """All universes through one Claude Message Batches job (ai_review_batch)."""
+    write = not (dry_run or no_write)
+    jobs: List[ReviewJob] = []
+    for universe, tickers in universes:
+        jobs += collect_claude_jobs(mdp, tickers, universe, write=write)
+    return run_claude_batch(
+        jobs,
+        fund_data_for=mdp.get_fundamental_data,
+        save_to_universe=save_review_to_screener,
+        dry_run=dry_run,
+        no_write=no_write,
+    )
+
+
+def parse_args(argv=None):
+    ap = argparse.ArgumentParser(description="AI Review Worker (S&P 500 & S&P 400)")
+    ap.add_argument(
+        "--provider",
+        choices=["gemini", "anthropic"],
+        help="override INVESTA_AI_REVIEW_PROVIDER for this run",
+    )
+    ap.add_argument(
+        "--symbols", help="comma-separated tickers instead of the index lists"
+    )
+    ap.add_argument("--universe", default="sp500", help="universe label for --symbols")
+    ap.add_argument("--once", action="store_true", help="one pass, then exit")
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Claude: build the batch and submit nothing",
+    )
+    ap.add_argument(
+        "--no-write",
+        action="store_true",
+        help="Claude: submit the batch and log the reviews, but write nothing",
+    )
+    return ap.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
     # Configure logging to ensure output is visible
     logging.basicConfig(
         level=logging.INFO,
@@ -323,36 +422,55 @@ def main():
     # Get Market Data Provider
     mdp = get_shared_mdp()
 
+    def universes():
+        if args.symbols:
+            symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
+            return [(args.universe, symbols)]
+        return [
+            ("sp500", get_sp500_tickers()),
+            ("sp400", get_sp400_tickers()),
+        ]
+
     while True:
         try:
-            total_processed = 0
+            # Re-read .env each cycle so a provider switched in Settings
+            # applies from the next pass without a restart.
+            load_dotenv(override=True)
+            provider = args.provider or review_provider()
+            logging.info(f"Review provider: {provider}")
 
-            # 1. Process S&P 500
-            logging.info("Fetching S&P 500 list...")
-            sp500_tickers = get_sp500_tickers()
-            total_processed += process_ticker_list(mdp, sp500_tickers, "sp500")
+            if provider == "anthropic":
+                total_processed = run_claude_pass(
+                    mdp, universes(), dry_run=args.dry_run, no_write=args.no_write
+                )
+            else:
+                total_processed = 0
+                for universe, tickers in universes():
+                    total_processed += process_ticker_list(mdp, tickers, universe)
 
-            # 2. Process S&P 400
-            logging.info("Fetching S&P 400 list...")
-            sp400_tickers = get_sp400_tickers()
-            total_processed += process_ticker_list(mdp, sp400_tickers, "sp400")
+            if args.once:
+                logging.info(
+                    f"Single pass complete. Processed {total_processed} stocks."
+                )
+                return
 
             if total_processed == 0:
                 logging.info(
                     "No stocks needed processing (all cached). Sleeping for 1 hour before re-checking..."
                 )
-                time.sleep(3600)
             else:
                 logging.info(
                     f"Cycle complete. Processed {total_processed} stocks. Sleeping for 1 hour..."
                 )
-                time.sleep(3600)
+            time.sleep(3600)
 
         except KeyboardInterrupt:
             logging.info("Worker stopped by user.")
             sys.exit(0)
         except Exception as e:
             logging.error(f"Global worker exception: {e}", exc_info=True)
+            if args.once:
+                sys.exit(1)
             logging.info("Sleeping 5 minutes before restart...")
             time.sleep(300)
 

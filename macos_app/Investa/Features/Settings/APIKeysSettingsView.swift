@@ -10,6 +10,8 @@ struct APIKeysSettingsView: View {
     @State private var secThApiKey = ""
     @State private var botApiKey = ""
     @State private var tiingoApiKey = ""
+    @State private var anthropicApiKey = ""
+    @State private var reviewProvider = "gemini"
     @State private var showApiKeys = false
     @State private var isSaving = false
     /// The last server-sent preview applied to each field, keyed by wire name.
@@ -34,7 +36,10 @@ struct APIKeysSettingsView: View {
                 #endif
             }
         }
-        .onAppear { seed() }
+        .onAppear {
+            seed()
+            reviewProvider = settings?.aiReviewProvider ?? "gemini"
+        }
         // Reseed from the server only where the user is not mid-edit: saving
         // an unrelated section reloads settings, and that would otherwise
         // discard a pasted-but-unsaved key.
@@ -43,6 +48,8 @@ struct APIKeysSettingsView: View {
         .onChange(of: settings?.secThApiKey) { _, new in reseed(Field.secTh, &secThApiKey, new) }
         .onChange(of: settings?.botApiKey) { _, new in reseed(Field.bot, &botApiKey, new) }
         .onChange(of: settings?.tiingoApiKey) { _, new in reseed(Field.tiingo, &tiingoApiKey, new) }
+        .onChange(of: settings?.anthropicApiKey) { _, new in reseed(Field.anthropic, &anthropicApiKey, new) }
+        .onChange(of: settings?.aiReviewProvider) { _, new in reviewProvider = new ?? "gemini" }
     }
 
     private var mainContent: some View {
@@ -112,7 +119,17 @@ struct APIKeysSettingsView: View {
                         icon: "arrow.triangle.swap",
                         text: $tiingoApiKey
                     )
+
+                    keyField(
+                        title: "Anthropic API Key (optional)",
+                        subtitle: "Powers Claude stock reviews when the provider below is Claude. Leave blank to use the server's `ant auth login` sign-in.",
+                        placeholder: "sk-ant-...",
+                        icon: "text.bubble.fill",
+                        text: $anthropicApiKey
+                    )
                 }
+
+                providerPicker
 
                 // Save Button
                 Button {
@@ -144,6 +161,7 @@ struct APIKeysSettingsView: View {
         static let secTh = "sec_th_api_key"
         static let bot = "bot_api_key"
         static let tiingo = "tiingo_api_key"
+        static let anthropic = "anthropic_api_key"
     }
 
     private func seed() {
@@ -152,6 +170,7 @@ struct APIKeysSettingsView: View {
         setSeed(Field.secTh, &secThApiKey, settings?.secThApiKey)
         setSeed(Field.bot, &botApiKey, settings?.botApiKey)
         setSeed(Field.tiingo, &tiingoApiKey, settings?.tiingoApiKey)
+        setSeed(Field.anthropic, &anthropicApiKey, settings?.anthropicApiKey)
     }
 
     /// Adopt a server value and record it as the field's baseline.
@@ -212,6 +231,70 @@ struct APIKeysSettingsView: View {
         .card(.inset)
     }
 
+    /// Which provider writes AI stock reviews. Saved on tap: it is not a
+    /// secret, so it does not wait for "Save All API Keys".
+    private var providerPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                SettingsIcon(icon: "cpu", size: 20)
+                Text("AI stock reviews")
+                    .appFont(.subheadline.bold())
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                HStack(spacing: 2) {
+                    providerSegment("gemini", label: "Gemini")
+                    providerSegment("anthropic", label: "Claude")
+                }
+                .padding(3)
+                .background(Color.inset, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            Text("Claude writes on-demand reviews with Opus and the bulk index passes with Sonnet through the Batch API. Gemini stays the fallback and keeps chat and the screener.")
+                .appFont(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(.inset)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("AI stock review provider")
+    }
+
+    private func providerSegment(_ value: String, label: String) -> some View {
+        let selected = reviewProvider == value
+        return Button {
+            setProvider(value)
+        } label: {
+            Text(label)
+                .appFont(.system(size: 12, weight: selected ? .semibold : .medium))
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4.5)
+                .background(selected ? Color.segmentOn : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .foregroundStyle(selected ? Color.primary : Color.ink2)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func setProvider(_ value: String) {
+        guard value != reviewProvider else { return }
+        let previous = reviewProvider
+        withAnimation(.easeInOut(duration: 0.15)) { reviewProvider = value }
+        Task {
+            let saved = await vm.updateAPIKeys(["ai_review_provider": value])
+            if saved {
+                ToastManager.shared.show(
+                    message: value == "anthropic" ? "Stock reviews now go to Claude" : "Stock reviews now go to Gemini",
+                    style: .success
+                )
+            } else {
+                reviewProvider = previous
+            }
+        }
+    }
+
     private func saveKeys() {
         let values = [
             Field.gemini: geminiApiKey,
@@ -219,6 +302,7 @@ struct APIKeysSettingsView: View {
             Field.secTh: secThApiKey,
             Field.bot: botApiKey,
             Field.tiingo: tiingoApiKey,
+            Field.anthropic: anthropicApiKey,
         ].filter { isEdited($0.key, $0.value) }
 
         guard !values.isEmpty else {

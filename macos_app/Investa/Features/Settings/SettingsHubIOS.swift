@@ -154,7 +154,7 @@ struct SettingsHubIOS: View {
                 SettingsNavRow(
                     icon: "key",
                     title: "API Keys",
-                    subtitle: "Gemini, FMP, SEC TH, BOT, Tiingo"
+                    subtitle: "Gemini, Claude, FMP, SEC TH, BOT, Tiingo"
                 ) {
                     APIKeysSettingsView(vm: viewModel, settings: viewModel.settings)
                 }

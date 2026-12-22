@@ -6,7 +6,7 @@ import logging
 import os
 import threading
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 import dotenv
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,6 +17,7 @@ from config_manager import ConfigManager
 from db_utils import get_db_connection
 import sql_store
 from server.auth import User
+from server.claude_reviews import PROVIDER_ENV, review_provider
 from server.dependencies import (
     clear_settings_cache,
     get_config_manager,
@@ -234,6 +235,14 @@ def get_settings(
             "tiingo_api_key": _mask_secret(
                 getattr(config, "TIINGO_API_KEY", None) or os.getenv("TIINGO_API_KEY")
             ),
+            # Optional: unset, Claude reviews use the server's `ant auth login`.
+            "anthropic_api_key": _mask_secret(
+                getattr(config, "ANTHROPIC_API_KEY", None)
+                or os.getenv("ANTHROPIC_API_KEY")
+            ),
+            # Which provider writes AI stock reviews: "gemini" (default) or
+            # "anthropic". Process-wide, like the keys: the bulk workers read it.
+            "ai_review_provider": review_provider(),
             "target_allocation": config_manager.gui_config.get("target_allocation", {}),
         }
     except Exception as e:
@@ -270,6 +279,8 @@ class SettingsUpdate(BaseModel):
     sec_th_api_key: Optional[str] = None
     bot_api_key: Optional[str] = None
     tiingo_api_key: Optional[str] = None
+    anthropic_api_key: Optional[str] = None
+    ai_review_provider: Optional[Literal["gemini", "anthropic"]] = None
     # Per-bucket target allocation. Outer key is bucket type (e.g. "quoteType",
     # "sector"); inner maps bucket name → target % of portfolio.
     target_allocation: Optional[Dict[str, Dict[str, float]]] = None
@@ -293,6 +304,7 @@ def update_settings(
             "SEC_TH_API_KEY": settings.sec_th_api_key,
             "BOT_API_KEY": settings.bot_api_key,
             "TIINGO_API_KEY": settings.tiingo_api_key,
+            "ANTHROPIC_API_KEY": settings.anthropic_api_key,
         }
     )
 
@@ -343,6 +355,11 @@ def update_settings(
             # Update API Keys (.env and runtime environment)
             if api_key_updates:
                 _write_env_keys(api_key_updates)
+
+            # The review provider lives in .env beside the keys, but switching
+            # it changes no calculation, so it clears no cache.
+            if settings.ai_review_provider is not None:
+                _write_env_keys({PROVIDER_ENV: settings.ai_review_provider})
 
             # Update GUI Config (Dashboard persistence)
             gui_config_changed = False

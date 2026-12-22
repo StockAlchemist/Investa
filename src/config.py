@@ -31,6 +31,11 @@ FMP_API_KEY = os.getenv("FMP_API_KEY")  # Prioritize ENV
 # Gemini API Key for AI Stock Analysis
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
+# Anthropic API key for Claude stock reviews (optional). Unset, the SDK uses the
+# local `ant auth login` profile. Claude is used only when
+# INVESTA_AI_REVIEW_PROVIDER=anthropic; see server/claude_reviews.py.
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
+
 # --- IBKR Configuration ---
 IBKR_TOKEN = os.getenv("IBKR_TOKEN")
 IBKR_QUERY_ID = os.getenv("IBKR_QUERY_ID")

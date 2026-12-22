@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, XCircle, Save, Loader2, Eye, EyeOff } from 'lucide-react';
-import { Settings as SettingsType, triggerRefresh, clearCache, syncIbkr, updateSettings } from '../../../lib/api';
+import { Settings as SettingsType, AiReviewProvider, triggerRefresh, clearCache, syncIbkr, updateSettings } from '../../../lib/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../context/AuthContext';
 import { cn } from '../../../lib/utils';
@@ -46,6 +46,9 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
     const [secThApiKey, setSecThApiKey] = useState('');
     const [botApiKey, setBotApiKey] = useState('');
     const [tiingoApiKey, setTiingoApiKey] = useState('');
+    const [anthropicApiKey, setAnthropicApiKey] = useState('');
+    const [reviewProvider, setReviewProvider] = useState<AiReviewProvider>('gemini');
+    const [providerStatus, setProviderStatus] = useState<string | null>(null);
     const [showApiKeys, setShowApiKeys] = useState(false);
     const [isSavingApiKeys, setIsSavingApiKeys] = useState(false);
     const [apiKeyStatus, setApiKeyStatus] = useState<string | null>(null);
@@ -77,6 +80,8 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
         seed('sec_th_api_key', setSecThApiKey, settings.sec_th_api_key);
         seed('bot_api_key', setBotApiKey, settings.bot_api_key);
         seed('tiingo_api_key', setTiingoApiKey, settings.tiingo_api_key);
+        seed('anthropic_api_key', setAnthropicApiKey, settings.anthropic_api_key);
+        setReviewProvider(settings.ai_review_provider ?? 'gemini');
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [settings]);
 
@@ -115,6 +120,7 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
             sec_th_api_key: secThApiKey,
             bot_api_key: botApiKey,
             tiingo_api_key: tiingoApiKey,
+            anthropic_api_key: anthropicApiKey,
         };
         const payload: Record<string, string> = {};
         editedApiKeys.forEach((field) => { payload[field] = values[field]; });
@@ -136,6 +142,25 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
         } finally {
             setIsSavingApiKeys(false);
             setTimeout(() => setApiKeyStatus(null), 5000);
+        }
+    };
+
+    // Saved on click, like the other pickers: the provider is not a secret,
+    // so it does not wait for the API keys' Save button.
+    const handleProviderChange = async (provider: AiReviewProvider) => {
+        if (provider === reviewProvider) return;
+        const previous = reviewProvider;
+        setReviewProvider(provider);
+        try {
+            await updateSettings({ ai_review_provider: provider });
+            await queryClient.invalidateQueries({ queryKey: ['settings', user?.username] });
+            setProviderStatus(provider === 'anthropic' ? 'Stock reviews now go to Claude.' : 'Stock reviews now go to Gemini.');
+        } catch (err: unknown) {
+            setReviewProvider(previous);
+            const message = err instanceof Error ? err.message : 'Failed to save the review provider';
+            setProviderStatus(`Error: ${message}`);
+        } finally {
+            setTimeout(() => setProviderStatus(null), 5000);
         }
     };
 
@@ -426,7 +451,7 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
                             className={inputClassName}
                         />
                     </div>
-                    <div className="space-y-1.5 md:col-span-2">
+                    <div className="space-y-1.5">
                         <label className={labelClassName}>Tiingo API Key</label>
                         <input
                             type={showApiKeys ? "text" : "password"}
@@ -436,6 +461,42 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
                             className={inputClassName}
                         />
                     </div>
+                    <div className="space-y-1.5">
+                        <label className={labelClassName}>Anthropic API Key (optional)</label>
+                        <input
+                            type={showApiKeys ? "text" : "password"}
+                            placeholder="Blank uses the server's ant auth login"
+                            value={anthropicApiKey}
+                            onChange={(e) => { setAnthropicApiKey(e.target.value); markApiKeyEdited('anthropic_api_key'); }}
+                            className={inputClassName}
+                        />
+                    </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 mb-6">
+                    <span className="section-label">AI stock reviews</span>
+                    <div role="radiogroup" aria-label="AI stock review provider" className="segmented h-8">
+                        {([['gemini', 'Gemini'], ['anthropic', 'Claude']] as const).map(([value, label]) => (
+                            <button
+                                key={value}
+                                type="button"
+                                role="radio"
+                                aria-checked={reviewProvider === value}
+                                onClick={() => handleProviderChange(value)}
+                                className="text-xs whitespace-nowrap"
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                    <p className="basis-full text-xs text-muted-foreground leading-relaxed">
+                        Claude writes on-demand reviews with Opus and the bulk index passes with Sonnet through the Batch API. Gemini stays the fallback and keeps chat and the screener.
+                    </p>
+                    {providerStatus && (
+                        <p className={`basis-full text-sm font-medium animate-in fade-in ${providerStatus.startsWith('Error') ? 'text-down' : 'text-up'}`}>
+                            {providerStatus}
+                        </p>
+                    )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-4 card-inset p-4">

@@ -3631,6 +3631,10 @@ export interface components {
             bot_api_key?: string | null;
             /** Tiingo Api Key */
             tiingo_api_key?: string | null;
+            /** Anthropic Api Key */
+            anthropic_api_key?: string | null;
+            /** Ai Review Provider */
+            ai_review_provider?: ("gemini" | "anthropic") | null;
             /** Target Allocation */
             target_allocation?: {
                 [key: string]: {

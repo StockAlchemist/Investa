@@ -657,8 +657,14 @@ export interface Settings {
     sec_th_api_key?: string;
     bot_api_key?: string;
     tiingo_api_key?: string;
+    /** Optional; unset, Claude reviews use the server's `ant auth login`. */
+    anthropic_api_key?: string;
+    /** Which provider writes AI stock reviews. Process-wide; Gemini by default. */
+    ai_review_provider?: AiReviewProvider;
     target_allocation?: Record<string, Record<string, number>>;
 }
+
+export type AiReviewProvider = 'gemini' | 'anthropic';
 
 export async function fetchSettings(): Promise<Settings> {
     const { data, error } = await apiClient.GET("/api/settings");
@@ -705,6 +711,8 @@ export interface SettingsUpdate {
     sec_th_api_key?: string;
     bot_api_key?: string;
     tiingo_api_key?: string;
+    anthropic_api_key?: string;
+    ai_review_provider?: AiReviewProvider;
     target_allocation?: Record<string, Record<string, number>>;
 }
 
@@ -1544,9 +1552,9 @@ export interface StockAnalysisResponse {
     sentiment?: number;
     catalysts?: { event: string, date: string, impact: string }[];
     ai_review: string;
-    /** Gemini model ID that wrote the review (`gemini-4-neon`); null when not recorded. */
+    /** Model ID that wrote the review (`gemini-4-neon`, `claude-opus-5-6`); null when not recorded. */
     model?: string | null;
-    /** The model ID as a reader writes it (`Gemini 4 Neon`). */
+    /** The model ID as a reader writes it (`Gemini 4 Neon`, `Claude Opus 5.6`). */
     model_label?: string | null;
     /** Whether the model actually searched the web; null when not recorded. */
     search_grounded?: boolean | null;
