@@ -73,6 +73,9 @@ TALIS_FUND_CODES = {
     # newest NAV was 25 Nov; Talis had through 08 Dec, matching the SEC on all
     # 224 shared dates.
     "TLUS500RMF": "40052",
+    # Talis US Nasdaq-100 RMF. On 22 Dec 2026 the SEC's newest NAV was 15 Dec;
+    # Talis had through 21 Dec, matching the SEC on every shared date.
+    "TLUSNDQRMF": "40053",
 }
 
 # Codes that are provident-fund sub-policies, NOT retail mutual funds.
