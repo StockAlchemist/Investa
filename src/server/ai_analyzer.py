@@ -82,6 +82,57 @@ _RESPONSE_EXAMPLE = """{
 }"""
 
 
+def _build_fund_review_prompt(
+    symbol: str, metrics: dict, *, web_access: bool, for_claude: bool
+) -> str:
+    """The review prompt for a Thai feeder fund, judged by the ETF it holds.
+
+    Same four scores and the same JSON as a stock review, so every client shows
+    it unchanged; what each score means is restated for a basket of companies.
+    """
+    current_date_str = get_est_today().strftime("%B %d, %Y")
+    source_line = (
+        "Use the data below AND your web access to recent news on the index and its largest companies."
+        if web_access
+        else "Use the data below AND what you know of the index and its largest companies."
+    )
+    length_line = claude_reviews.LENGTH_LINE if for_claude else ""
+    example = claude_reviews.RESPONSE_EXAMPLE if for_claude else _RESPONSE_EXAMPLE
+
+    return f"""
+You are evaluating {symbol}, a Thai feeder mutual fund that puts nearly all its money in one ETF, for a quality-and-value investor in the tradition of Buffett, Munger, and Phil Fisher who holds for a very long time. Judge the fund by the companies inside that ETF — do NOT frame your answer around short-term trading, technicals, momentum, or price targets.
+
+Today is {current_date_str}.
+
+{source_line}
+
+Fund Data:
+{json.dumps(metrics, indent=2, ensure_ascii=False)}
+
+Score the following dimensions 1–10, where 10 is "a basket Buffett would be content to own forever":
+
+1. Moat — How durable the competitive advantages of the largest holdings are, weighted by size.
+2. Financial Strength — Balance sheets, cash generation and returns on capital across the basket.
+3. Predictability — How steady the index's combined earnings are over a cycle. Mark down heavy concentration in a few companies, one sector, or one government's policy.
+4. Growth — Sustainable, capital-efficient growth in the index's combined earnings per share.
+
+In addition:
+- Market Sentiment (0–100) — Read of current news on the index. Important for context, not a primary signal.
+- Upcoming Catalysts — 2–3 concrete events that matter to the index (large holdings' earnings, policy or regulatory decisions, index changes) occurring AFTER {current_date_str}.
+
+In the analysis text:
+- Name the ETF and its main holdings; the fund itself has no business to describe.
+- Say plainly where the basket is concentrated, and what the currency hedging line means for a holder in Thailand.
+- The valuation figures come from a simple earnings model with wide ranges. Do not present them as precise.
+- Do not tell the reader to buy, sell or switch funds.
+- The summary should be a one-or-two-sentence verdict on what the fund OWNS.
+{length_line}
+Return STRICT JSON only:
+{example}
+No markdown, no commentary outside the JSON.
+"""
+
+
 def build_review_prompt(
     symbol: str,
     fund_data: dict,
@@ -99,6 +150,13 @@ def build_review_prompt(
     """
     fund_data = fund_data or {}
     ratios_data = ratios_data or {}
+    if fund_data.get("fund_review_metrics"):
+        return _build_fund_review_prompt(
+            symbol,
+            fund_data["fund_review_metrics"],
+            web_access=web_access,
+            for_claude=for_claude,
+        )
     # Extract key metrics for the prompt
     metrics = {
         "Market Cap": fund_data.get("marketCap"),

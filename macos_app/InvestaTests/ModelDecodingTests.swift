@@ -339,4 +339,28 @@ final class ModelDecodingTests: XCTestCase {
         let parsed = try JSONDecoder().decode(WatchlistMembership.self, from: membership)
         XCTAssertEqual(parsed.watchlistIDs, [1, 7])
     }
+
+    /// A Thai feeder fund is valued through its ETF; an ordinary stock's answer
+    /// has no such block and must still decode.
+    func testFundProxyValuationDecoding() throws {
+        let fund = """
+        {"current_price": 12.0, "average_intrinsic_value": 11.8, "models": {}, "valuation_status": "index_model",
+         "fund_proxy": {"fund_code": "TLUSNDQRMF", "fund_name": "Talis US Nasdaq-100 RMF", "etf_symbol": "QQQM",
+          "etf_name": "Invesco NASDAQ 100 ETF", "etf_currency": "USD", "index_name": "Nasdaq-100", "etf_price": null,
+          "etf_value": 245.7, "etf_upside_pct": null, "forward_pe": null, "implied_return": null,
+          "hedging": "unhedged", "hedging_note": "Not hedged.", "nav_date": "2026-12-18",
+          "assumptions_as_of": "2026-12-23", "assumptions_stale": false, "assumptions_source": "Consensus.",
+          "scenarios": [{"name": "base", "next_year_eps": 13.3, "growth": 0.1, "terminal_growth": 0.045,
+                         "required_return": 0.095, "etf_value": 245.7}]}}
+        """.data(using: .utf8)!
+        let iv = try JSONDecoder().decode(IntrinsicValueResponse.self, from: fund)
+        XCTAssertEqual(iv.status, .indexModel)
+        XCTAssertFalse(iv.isRefusal)
+        XCTAssertEqual(iv.fundProxy?.etfSymbol, "QQQM")
+        XCTAssertNil(iv.fundProxy?.etfPrice)
+        XCTAssertEqual(iv.fundProxy?.scenarios.first?.requiredReturn, 0.095)
+
+        let stock = #"{"current_price": 1.0, "valuation_status": "ok"}"#.data(using: .utf8)!
+        XCTAssertNil(try JSONDecoder().decode(IntrinsicValueResponse.self, from: stock).fundProxy)
+    }
 }

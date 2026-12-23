@@ -521,7 +521,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 )}
                 {blendedValue != null && blendedValue > 0 && (
                     <StatCard
-                        label={intrinsicValue.valuation_status === "nav" ? "Net Asset Value (NAV)" : "Blended Intrinsic Value"}
+                        label={intrinsicValue.fund_proxy ? "Implied Fund Value" : intrinsicValue.valuation_status === "nav" ? "Net Asset Value (NAV)" : "Blended Intrinsic Value"}
                         value={formatCurrency(blendedValue * fxRate, currency)}
                         subValue={formatUpside(blendedUpside)}
                         subValueColor={getUpsideColor(blendedUpside)}
@@ -533,43 +533,53 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                <StatCard label="Market Cap" value={formatCurrency(fundamentals.marketCap)} icon={Globe} color="text-indigo-400" />
-                <FiftyTwoWeekCard
-                    low={fundamentals.fiftyTwoWeekLow}
-                    high={fundamentals.fiftyTwoWeekHigh}
-                    price={fundamentals.currentPrice ?? fundamentals.regularMarketPrice}
-                    format={(v) => formatCurrency(v)}
-                />
-                {(() => {
-                    const expensePct = normalizeExpenseRatio(
-                        fundamentals.netExpenseRatio || fundamentals.expenseRatio || fundamentals.annualReportExpenseRatio
-                    );
-                    if (expensePct !== null) {
+            {/* A feeder fund has no market cap or 52-week range of its own; what a
+                reader needs instead is the ETF it holds. */}
+            {fundamentals.fund_proxy ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                    <StatCard label="Holds" value={fundamentals.fund_proxy.etf_symbol} subValue={fundamentals.fund_proxy.hedging === 'hedged' ? 'Currency hedged' : 'Not currency hedged'} icon={Globe} color="text-indigo-400" />
+                    <StatCard label="ETF Expense Ratio" value={formatPercentPoints(normalizeExpenseRatio(fundamentals.fund_proxy.etf_expense_ratio))} icon={Receipt} color="text-orange-400" />
+                    <StatCard label="NAV Date" value={fundamentals.nav_date ? formatCalendarDate(fundamentals.nav_date) : '-'} icon={Scale} color="text-indigo-400" />
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                    <StatCard label="Market Cap" value={formatCurrency(fundamentals.marketCap)} icon={Globe} color="text-indigo-400" />
+                    <FiftyTwoWeekCard
+                        low={fundamentals.fiftyTwoWeekLow}
+                        high={fundamentals.fiftyTwoWeekHigh}
+                        price={fundamentals.currentPrice ?? fundamentals.regularMarketPrice}
+                        format={(v) => formatCurrency(v)}
+                    />
+                    {(() => {
+                        const expensePct = normalizeExpenseRatio(
+                            fundamentals.netExpenseRatio || fundamentals.expenseRatio || fundamentals.annualReportExpenseRatio
+                        );
+                        if (expensePct !== null) {
+                            return (
+                                <StatCard
+                                    label="Expense Ratio"
+                                    value={formatPercentPoints(expensePct)}
+                                    icon={Receipt}
+                                    color="text-orange-400"
+                                />
+                            );
+                        }
                         return (
                             <StatCard
-                                label="Expense Ratio"
-                                value={formatPercentPoints(expensePct)}
-                                icon={Receipt}
-                                color="text-orange-400"
+                                label="Dividend Yield"
+                                value={formatPercentPoints(normalizeDividendYield({
+                                    rawYield: fundamentals.dividendYield,
+                                    dividendRate: fundamentals.dividendRate ?? fundamentals.trailingAnnualDividendRate,
+                                    price: fundamentals.currentPrice ?? fundamentals.regularMarketPrice,
+                                    trailingYield: fundamentals.trailingAnnualDividendYield,
+                                }))}
+                                icon={DollarSign}
+                                color="text-amber-400"
                             />
                         );
-                    }
-                    return (
-                        <StatCard
-                            label="Dividend Yield"
-                            value={formatPercentPoints(normalizeDividendYield({
-                                rawYield: fundamentals.dividendYield,
-                                dividendRate: fundamentals.dividendRate ?? fundamentals.trailingAnnualDividendRate,
-                                price: fundamentals.currentPrice ?? fundamentals.regularMarketPrice,
-                                trailingYield: fundamentals.trailingAnnualDividendYield,
-                            }))}
-                            icon={DollarSign}
-                            color="text-amber-400"
-                        />
-                    );
-                })()}
-            </div>
+                    })()}
+                </div>
+            )}
 
             <StockKeyMetrics
                 symbol={fundamentals.symbol}

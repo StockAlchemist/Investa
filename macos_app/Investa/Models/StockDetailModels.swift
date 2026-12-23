@@ -49,6 +49,15 @@ struct Fundamentals: Codable, Sendable {
     }
     var isETF: Bool { raw["etf_data"]?.objectValue != nil }
 
+    /// Set for a Thai feeder fund: the ETF whose data this page shows.
+    var proxyETF: String? { raw["fund_proxy"]?["etf_symbol"]?.stringValue }
+    var proxyIsHedged: Bool { raw["fund_proxy"]?["hedging"]?.stringValue == "hedged" }
+    var proxyExpenseRatio: Double? {
+        DividendYield.normalizeExpenseRatio(raw["fund_proxy"]?["etf_expense_ratio"]?.doubleValue)
+    }
+    /// Date of the NAV shown as the fund's price.
+    var navDate: String? { string("nav_date") }
+
     /// ETF top holdings (symbol, name, percent).
     var etfTopHoldings: [(symbol: String, name: String, percent: Double)] {
         (raw["etf_data"]?["top_holdings"]?.arrayValue ?? []).compactMap { v in
@@ -208,8 +217,11 @@ struct IntrinsicValueResponse: Codable, Sendable {
     let recommendedMethod: RecommendedMethod?
     let models: Models?
     let range: Range?
+    /// Present only for a Thai feeder fund, which is valued through its ETF.
+    let fundProxy: FundProxyValuation?
 
     enum CodingKeys: String, CodingKey {
+        case fundProxy = "fund_proxy"
         case currentPrice = "current_price"
         case averageIntrinsicValue = "average_intrinsic_value"
         case marginOfSafetyPct = "margin_of_safety_pct"
@@ -233,6 +245,62 @@ struct IntrinsicValueResponse: Codable, Sendable {
     enum Status: String, Sendable {
         case ok, lowConfidence = "low_confidence", clamped
         case ineligible, noModel = "no_model", nav
+        case indexModel = "index_model"
+    }
+
+    /// How a feeder fund was valued: figures for the ETF it holds, in the ETF's
+    /// own currency. Rates are fractions; `etfUpsidePct` is a percentage.
+    struct FundProxyValuation: Codable, Sendable {
+        let etfSymbol: String
+        let etfName: String
+        let etfCurrency: String?
+        let indexName: String
+        let etfPrice: Double?
+        let etfValue: Double
+        let etfUpsidePct: Double?
+        let forwardPE: Double?
+        /// Yearly return at today's price if the base case comes true.
+        let impliedReturn: Double?
+        let hedgingNote: String
+        let navDate: String?
+        let assumptionsAsOf: String
+        let assumptionsSource: String
+        let scenarios: [Scenario]
+
+        struct Scenario: Codable, Sendable, Identifiable {
+            var id: String { name }
+            let name: String
+            let nextYearEps: Double
+            let growth: Double
+            let terminalGrowth: Double
+            let requiredReturn: Double
+            let etfValue: Double
+
+            enum CodingKeys: String, CodingKey {
+                case name, growth
+                case nextYearEps = "next_year_eps"
+                case terminalGrowth = "terminal_growth"
+                case requiredReturn = "required_return"
+                case etfValue = "etf_value"
+            }
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case scenarios
+            case etfSymbol = "etf_symbol"
+            case etfName = "etf_name"
+            case etfCurrency = "etf_currency"
+            case indexName = "index_name"
+            case etfPrice = "etf_price"
+            case etfValue = "etf_value"
+            case etfUpsidePct = "etf_upside_pct"
+            case forwardPE = "forward_pe"
+            case impliedReturn = "implied_return"
+            case hedgingNote = "hedging_note"
+            case navDate = "nav_date"
+            case assumptionsAsOf = "assumptions_as_of"
+            case assumptionsSource = "assumptions_source"
+        }
     }
 
     var status: Status? { valuationStatus.flatMap(Status.init(rawValue:)) }

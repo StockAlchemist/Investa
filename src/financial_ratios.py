@@ -1289,6 +1289,13 @@ def get_intrinsic_value_for_symbol(
 
     CRITICAL: This always fetches complete statements to ensure high-quality calculations.
     """
+    # A Thai feeder fund has no statements of its own: value the ETF it holds.
+    from fund_proxy import value_fund
+
+    fund_value = value_fund(symbol, mdp, force_refresh=force_refresh)
+    if fund_value is not None:
+        return fund_value
+
     # Ported to Rust: rust/investa_core/src/fr_blend.rs
     return investa_core.fr_intrinsic_value_for_symbol(
         symbol, mdp, config_manager, iterations, force_refresh,
