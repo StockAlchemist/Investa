@@ -1365,18 +1365,20 @@ async def _calculate_historical_performance_internal(
 
                 if period == "mtd" and is_intraday:
                     # A month starts from the last regular close before it, as
-                    # its daily twin does. The previous session's after-hours
-                    # bars would move that anchor, and those past 19:00 New
-                    # York time are already the 1st in UTC.
+                    # its daily twin does. A bar is stamped with its start, so
+                    # the close is the last bar begun before 16:00, and the one
+                    # stamped 16:00 already holds the after-hours price.
                     prior = session_window(start_date)
                     if prior is not None:
+                        close = pd.Timestamp(prior["regular_close"]).tz_convert("UTC")
                         first_day = pd.Timestamp(
                             display_start_date, tz="America/New_York"
                         )
-                        daily_df = daily_df[
-                            (daily_df.index <= pd.Timestamp(prior["regular_close"]))
-                            | (daily_df.index >= first_day)
-                        ]
+                        anchor = daily_df[daily_df.index < close].iloc[-1:]
+                        anchor.index = anchor.index.map(lambda _: close)
+                        daily_df = pd.concat(
+                            [anchor, daily_df[daily_df.index >= first_day]]
+                        )
 
                 df_before = daily_df[daily_df.index < ds_ts]
                 df_display = daily_df[daily_df.index >= ds_ts]
