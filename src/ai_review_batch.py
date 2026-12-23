@@ -250,7 +250,7 @@ def run_claude_batch(
         first = group[0]
         prompts[claude_reviews.custom_id(symbol, first.universe)] = (
             ai_analyzer.build_review_prompt(
-                symbol, first.fund_data, first.ratios, web_access=False, length_cap=True
+                symbol, first.fund_data, first.ratios, web_access=False, for_claude=True
             )
         )
         fan_out[symbol] = [j.universe for j in group]

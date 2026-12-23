@@ -71,6 +71,34 @@ def record(
         logging.warning(f"AI review period: could not record {symbol}: {e}")
 
 
+# Stands in for the fiscal year end of a review known to predate the live period
+# when its own period was never recorded. Matches no real period.
+_EARLIER_PERIOD = -1
+
+
+def mark_stale(symbol: str) -> None:
+    """Remember that ``symbol``'s current review predates the live period.
+
+    For the bulk workers, before they refresh the intrinsic value: that refresh
+    restamps the screener row, and where no period was recorded the row was the
+    only sign that the review is old. Without this, a pass that is interrupted,
+    or a batch that returns no usable review, leaves the old review looking
+    current for good. ``record`` replaces the mark when a new review is saved; a
+    period that is already recorded is left alone. Never raises."""
+    try:
+        with closing(_connect()) as conn:
+            conn.execute(
+                "INSERT INTO ai_review_period (symbol, last_fiscal_year_end) "
+                "VALUES (?, ?) ON CONFLICT(symbol) DO UPDATE SET "
+                "last_fiscal_year_end = excluded.last_fiscal_year_end "
+                "WHERE ai_review_period.last_fiscal_year_end IS NULL",
+                (symbol.upper(), _EARLIER_PERIOD),
+            )
+            conn.commit()
+    except Exception as e:
+        logging.warning(f"AI review period: could not mark {symbol} stale: {e}")
+
+
 def recorded(symbol: str) -> tuple[Any, Any] | None:
     """(last_fiscal_year_end, most_recent_quarter) recorded for ``symbol``'s
     current review, or None when nothing was recorded."""
