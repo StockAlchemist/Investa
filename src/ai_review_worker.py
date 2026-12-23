@@ -40,6 +40,7 @@ try:
     from server.screener_service import get_sp500_tickers, get_sp400_tickers
     from server.ai_analyzer import generate_stock_review, review_is_current
     from server.gemini_models import BATCH_REVIEW_MODELS
+    from server import ai_review_period
     from server.claude_reviews import review_provider
     from ai_review_batch import ReviewJob, run_claude_batch
     from ai_review_profiles import (
@@ -382,6 +383,9 @@ def collect_claude_jobs(
                 continue
             statements, ratios = load_ratios(symbol, mdp)
             if write:
+                if status == "stale":
+                    # The refresh below restamps the row; keep what it hides.
+                    ai_review_period.mark_stale(symbol)
                 update_intrinsic_value(symbol, mdp, fund_data, statements, universe)
             jobs.append(
                 ReviewJob(

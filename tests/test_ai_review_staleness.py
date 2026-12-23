@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../s
 
 import ai_review_batch  # noqa: E402
 import ai_review_worker  # noqa: E402
+import ai_review_worker_russell2000  # noqa: E402
 import config  # noqa: E402
 import db_utils  # noqa: E402
 import server.ai_analyzer as aa  # noqa: E402
@@ -209,6 +210,49 @@ def test_worker_status_falls_back_to_the_row_when_period_unknown(env, worker_row
     assert ai_review_worker.review_status("ACME", dict(NEW), "sp500") == "current"
     worker_row["value"] = None
     assert ai_review_worker.review_status("ACME", dict(NEW), "sp500") == "missing"
+
+
+@pytest.mark.parametrize("worker", [ai_review_worker, ai_review_worker_russell2000])
+@pytest.mark.parametrize("write", [True, False])
+def test_an_interrupted_pass_does_not_hide_a_stale_review(
+    env, monkeypatch, worker, write
+):
+    """The intrinsic-value refresh restamps the row before the batch is sent. If
+    the pass stops there, or the batch returns nothing usable, the next pass must
+    still find the review stale (495 stocks were missed on 2026-12-23)."""
+    row = {"value": _row_tuple(OLD)}
+    monkeypatch.setattr(worker, "_open_screener_conn", lambda: NS(close=lambda: None))
+    monkeypatch.setattr(
+        worker.sql_store, "cached_ai_review", lambda conn, s, u: row["value"]
+    )
+    monkeypatch.setattr(worker, "load_ratios", lambda s, mdp: ((None,) * 3, {}))
+    monkeypatch.setattr(
+        worker,
+        "update_intrinsic_value",
+        lambda *a: row.update(value=_row_tuple(NEW)),
+    )
+    monkeypatch.setattr(
+        worker, "ProfileFetcher", lambda mdp: NS(get=lambda s: dict(NEW))
+    )
+
+    for _ in range(2):  # the first pass is never submitted
+        jobs = worker.collect_claude_jobs(None, ["ACME"], "u", write=write)
+        assert [(j.symbol, j.known_stale) for j in jobs] == [("ACME", True)]
+    if not write:
+        assert ai_review_period.recorded("ACME") is None  # a dry run writes nothing
+
+    ai_review_period.record("ACME", NEW, None, None)  # the new review arrives
+    row["value"] = _row_tuple(NEW)
+    assert worker.collect_claude_jobs(None, ["ACME"], "u", write=write) == []
+
+
+def test_mark_stale_keeps_a_recorded_period(env):
+    ai_review_period.record("ACME", OLD, None, None)
+    ai_review_period.mark_stale("ACME")
+    assert ai_review_period.recorded("ACME") == tuple(OLD.values())
+    ai_review_period.record("NOPE", {}, None, None)  # recorded without a period
+    ai_review_period.mark_stale("NOPE")
+    assert aa.review_is_current("NOPE", NEW) is False
 
 
 # --- the Claude batch path -------------------------------------------------------
