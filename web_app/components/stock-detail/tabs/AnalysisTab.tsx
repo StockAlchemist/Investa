@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -15,6 +16,7 @@ import {
     Calendar
 } from 'lucide-react';
 import { fetchStockAnalysis, fetchStockAnalysisHistory, type StockAnalysisHistoryEntry } from '../../../lib/api';
+import { refreshHoldingsAfterReview } from '../../../lib/ai_score';
 import { Badge } from '../../ui/badge';
 import { Skeleton } from '../../ui/skeleton';
 import { cn } from '../../../lib/utils';
@@ -28,6 +30,7 @@ interface AnalysisTabProps {
 }
 
 export const AnalysisTab: React.FC<AnalysisTabProps> = ({ symbol, isOpen }) => {
+    const queryClient = useQueryClient();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- AI analysis payload
     const [analysis, setAnalysis] = useState<any>(null);
     const [analysisLoading, setAnalysisLoading] = useState(false);
@@ -71,6 +74,7 @@ export const AnalysisTab: React.FC<AnalysisTabProps> = ({ symbol, isOpen }) => {
                         setAnalysisError(data.error);
                     } else {
                         setAnalysis(data);
+                        refreshHoldingsAfterReview(queryClient, symbol, data);
                     }
                 } catch (err) {
                     console.error("Analysis fetch error:", err);
@@ -81,7 +85,7 @@ export const AnalysisTab: React.FC<AnalysisTabProps> = ({ symbol, isOpen }) => {
             };
             getAnalysis();
         }
-    }, [isOpen, symbol, analysis, analysisLoading, analysisError]);
+    }, [isOpen, symbol, analysis, analysisLoading, analysisError, queryClient]);
 
     const handleRegenerateAnalysis = async () => {
         setAnalysisLoading(true);
@@ -92,6 +96,7 @@ export const AnalysisTab: React.FC<AnalysisTabProps> = ({ symbol, isOpen }) => {
                 setAnalysisError(data.error);
             } else {
                 setAnalysis(data);
+                refreshHoldingsAfterReview(queryClient, symbol, data);
                 window.dispatchEvent(new CustomEvent('stock-analysis-updated', {
                     detail: { symbol, analysis: data }
                 }));

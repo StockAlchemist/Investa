@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// Loads and holds the Performance tab's data: headline metrics, full summary,
@@ -42,8 +43,30 @@ final class DashboardViewModel: ObservableObject {
     /// have, a reload refetches it instead of leaving the tab empty.
     private var backtestRequested = false
 
+    private var holdingsQuery: [URLQueryItem] = []
+    private var reviewCancellable: AnyCancellable?
+
     init(api: APIClient = .shared) {
         self.api = api
+        // Here rather than in the view, which may be off screen behind the
+        // stock page when the review arrives.
+        reviewCancellable = NotificationCenter.default.publisher(for: .aiReviewLoaded)
+            .compactMap { $0.object as? ReviewedScore }
+            .sink { [weak self] reviewed in
+                Task { @MainActor [weak self] in await self?.refreshHoldings(after: reviewed) }
+            }
+    }
+
+    /// Re-read the holdings when a review has changed a holding's AI score.
+    /// They are costly to compute, so an unchanged score reloads nothing.
+    func refreshHoldings(after reviewed: ReviewedScore) async {
+        let changed = holdings.contains {
+            $0.symbol == reviewed.symbol && abs(($0.double("ai_score") ?? -1) - reviewed.score) > 0.001
+        }
+        guard changed else { return }
+        await fetch("/holdings", query: holdingsQuery, revision: generation, enabled: true) { (value: [Holding]) in
+            self.holdings = value
+        }
     }
 
     /// Portfolio data is independent of the chart period. Publish each resource
@@ -72,6 +95,7 @@ final class DashboardViewModel: ObservableObject {
             let cur = URLQueryItem(name: "currency", value: currency)
             let accountItems = APIClient.arrayQuery("accounts", accounts)
             let core = [cur, URLQueryItem(name: "show_closed", value: showClosed ? "true" : "false")] + accountItems
+            self.holdingsQuery = core
             let base = [cur] + accountItems
             var chart = base + [URLQueryItem(name: "period", value: period.rawValue), URLQueryItem(name: "interval", value: period.interval)] + APIClient.arrayQuery("benchmarks", benchmarks)
             if period == .custom {
