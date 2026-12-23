@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -527,6 +527,19 @@ export default function AuthenticatedDashboard() {
     enabled: !!user && mounted && activeTab === 'performance' && visibleItems.includes('portfolioHero'),
   });
 
+  // The hero's month in half-hour steps, about 32 a session: daily closes leave
+  // only a handful of points for most of the month. Every holding's bars are
+  // needed, so it is fetched once MTD is opened, not on every dashboard load.
+  const [heroMTDOpened, setHeroMTDOpened] = useState(false);
+  const openHeroMTD = useCallback(() => setHeroMTDOpened(true), []);
+  const historyMTDQuery = useQuery({
+    queryKey: portfolioKeys.history(user?.username, currency, selectedAccounts, 'mtd', [], '30m'),
+    queryFn: ({ signal }) => fetchHistory(currency, selectedAccounts, 'mtd', [], '30m', undefined, undefined, signal),
+    staleTime: 5 * 60 * 1000,
+    refetchInterval: isTrading ? 5 * 60 * 1000 : false,
+    enabled: heroMTDOpened && !!user && mounted && activeTab === 'performance' && visibleItems.includes('portfolioHero'),
+  });
+
   const watchlistQuery = useQuery({
     queryKey: ['watchlist', user?.username, currency, 1],
     queryFn: ({ signal }) => fetchWatchlist(currency, 1, signal),
@@ -640,6 +653,8 @@ export default function AuthenticatedDashboard() {
               sessionWindows={marketStatusQuery.data?.windows}
               valuationTime={lastUpdated?.getTime() ?? (summaryQuery.dataUpdatedAt || headlineQuery.dataUpdatedAt)}
               wtdHistory={historyWTDQuery.data || []}
+              mtdHistory={historyMTDQuery.data || []}
+              onOpenMTD={openHeroMTD}
               longHistory={perfHistoryQuery.data || []}
               isLoading={cardLoading}
               isError={summaryQuery.isError || headlineQuery.isError}

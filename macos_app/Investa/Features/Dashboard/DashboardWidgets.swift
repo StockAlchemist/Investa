@@ -51,12 +51,15 @@ struct PortfolioHeroCard: View {
     let longHistory: [PerformancePoint]
     var intradayHistory: [PerformancePoint] = []
     var wtdHistory: [PerformancePoint] = []
+    var mtdHistory: [PerformancePoint] = []
     /// Any session is trading (pre-market, regular or after hours): the live
     /// value is put at the end of every window, as on the web.
     var isTrading: Bool = false
     /// Trading-day windows from `/market_status`, for the 1D axis and bands.
     var sessionWindows: [SessionWindow] = []
     var isLoading: Bool = false
+    /// MTD was chosen: its history is fetched only then.
+    var onOpenMTD: () async -> Void = {}
     @State private var period: HeroPeriod = .day
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var hSize
@@ -91,12 +94,12 @@ struct PortfolioHeroCard: View {
             }
             return (series, dates, dayGLPct, dayGL)
         }
-        let historyToUse = period == .wtd ? wtdHistory : longHistory
+        let cut = Self.cutoff(period)
+        let historyToUse = Self.history(for: period, wtd: wtdHistory, mtd: mtdHistory, long: longHistory, cutoff: cut)
         let rows = historyToUse.compactMap { p -> (Date, Double, String)? in
             guard let d = p.parsedDate else { return nil }; return (d, p.value, p.date)
         }
         guard !rows.isEmpty else { return ([], [], nil, nil) }
-        let cut = Self.cutoff(period)
         let beforeIdx = rows.firstIndex { $0.0 >= cut }
         let sliced = rows.filter { $0.0 >= cut }
         let anchor = (beforeIdx ?? 0) > 0 ? rows[(beforeIdx ?? 0) - 1] : (sliced.first ?? rows[0])
@@ -105,7 +108,7 @@ struct PortfolioHeroCard: View {
         var dates = [anchor.2] + tail.map { $0.2 }
         if let mv = live, let lastDate = dates.last {
             if lastDate.contains(":") {
-                // Intraday (WTD): a new point unless the last bar is this moment.
+                // Intraday (WTD, MTD): a new point unless the last bar is this moment.
                 if let lastD = tail.last?.0, Date().timeIntervalSince(lastD) > 30 {
                     series.append(mv)
                     dates.append(ISO8601DateFormatter().string(from: Date()))
@@ -128,6 +131,21 @@ struct PortfolioHeroCard: View {
         guard start != 0 else { return (series, dates, nil, nil) }
         let absV = end - start
         return (series, dates, absV / start * 100, absV)
+    }
+
+    /// The history a window is drawn from. MTD keeps the daily closes until its
+    /// half-hourly history arrives, then starts it from the daily history's last
+    /// close before the month: half-hour bars miss the closing auction, which
+    /// sets the official close and moves prices most at a month's end.
+    static func history(for period: HeroPeriod, wtd: [PerformancePoint], mtd: [PerformancePoint],
+                        long: [PerformancePoint], cutoff: Date) -> [PerformancePoint] {
+        switch period {
+        case .wtd: return wtd
+        case .mtd where !mtd.isEmpty:
+            guard let close = long.last(where: { ($0.parsedDate ?? .distantFuture) < cutoff }) else { return mtd }
+            return [close] + mtd.filter { ($0.parsedDate ?? .distantPast) >= cutoff }
+        default: return long
+        }
     }
 
     /// A hero point's instant, for the 1D time axis and the WTD bands.
@@ -299,6 +317,7 @@ struct PortfolioHeroCard: View {
             ForEach(HeroPeriod.allCases) { p in
                 Button {
                     withAnimation(.easeInOut(duration: 0.15)) { period = p }
+                    if p == .mtd { Task { await onOpenMTD() } }
                 } label: {
                     Text(p.rawValue)
                         .appFont(.system(size: 12, weight: period == p ? .semibold : .medium))
