@@ -331,13 +331,14 @@ export default function Watchlist({ currency }: WatchlistProps) {
     return (
         <div className="space-y-6">
             {/* Watchlist Selector Tabs */}
-            <div className="flex flex-wrap items-center gap-2 pb-2 overflow-x-auto no-scrollbar mask-grad-right">
+            {/* The tabs wrap, so this row needs no overflow scroll, which would crop their focus outline. */}
+            <div className="flex flex-wrap items-center gap-2 pb-2" data-testid="watchlist-tabs">
                 {watchlists.map((wl) => (
                     <button
                         key={wl.id}
                         onClick={() => setActiveWatchlistId(wl.id)}
                         className={cn(
-                            "px-3 py-1.5 text-sm font-medium rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500",
+                            "px-3 py-1.5 text-sm font-medium rounded-md transition-colors",
                             activeWatchlistId === wl.id
                                 ? "bg-card text-foreground font-semibold shadow-[0_1px_2px_rgb(22_23_27/0.08)] dark:bg-input dark:shadow-none"
                                 : "text-indigo-500 hover:bg-accent/10"
@@ -369,7 +370,7 @@ export default function Watchlist({ currency }: WatchlistProps) {
                 ) : (
                     <button
                         onClick={() => setIsCreating(true)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-foreground bg-secondary rounded-md hover:bg-accent/10 transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                        className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-foreground bg-secondary rounded-md hover:bg-accent/10 transition-colors"
                     >
                         <Plus className="h-3.5 w-3.5" />
                         <span>New List</span>
