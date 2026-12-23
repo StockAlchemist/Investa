@@ -154,13 +154,15 @@ def test_daily_history_does_not(monkeypatch):
 # --- 4. The history API's trading-hours filter --------------------------------
 
 
-def _history(points):
+def _history(points, period="1d", interval="5m", today=date(2026, 12, 8), asked=None):
     daily_df = pd.DataFrame(
         {"Portfolio Value": [1000.0 + i for i in range(len(points))]},
         index=pd.DatetimeIndex([p.tz_convert("UTC") for p in points]),
     )
 
     async def fake_cached(**kwargs):
+        if asked is not None:
+            asked.append((kwargs["start_date"], kwargs["end_date"]))
         return daily_df, {}, {}, "ok"
 
     data = (
@@ -176,16 +178,16 @@ def _history(points):
     with (
         patch.object(ps, "_get_historical_performance_cached", fake_cached),
         patch.object(ps, "get_chart_session_date", return_value=date(2026, 12, 8)),
-        patch.object(ps, "get_est_today", return_value=date(2026, 12, 8)),
+        patch.object(ps, "get_est_today", return_value=today),
     ):
         out = asyncio.run(
             ps._calculate_historical_performance_internal(
                 currency="USD",
-                period="1d",
+                period=period,
                 accounts=None,
                 benchmarks=[],
                 data=data,
-                interval="5m",
+                interval=interval,
             )
         )
     return [pd.Timestamp(p["date"]).tz_convert(NY) for p in out]
@@ -211,4 +213,30 @@ def test_the_1d_series_keeps_the_whole_trading_day():
         "16:00",
         "19:30",
         "20:00",
+    ]
+
+
+def test_the_month_is_anchored_on_the_last_regular_close_before_it():
+    asked = []
+    kept = _history(
+        [
+            _ny("2026-11-30 12:00"),
+            _ny("2026-11-30 16:00"),  # the anchor
+            _ny("2026-11-30 18:30"),  # after hours: would move it
+            _ny("2026-11-30 19:30"),  # already 1 December in UTC
+            _ny("2026-12-01 04:00"),
+            _ny("2026-12-01 09:30"),
+            _ny("2026-12-31 16:00"),  # on the 31st the window still reaches the 1st
+        ],
+        period="mtd",
+        interval="30m",
+        today=date(2026, 12, 31),
+        asked=asked,
+    )
+    assert asked == [(date(2026, 11, 30), date(2027, 1, 1))]
+    assert [k.strftime("%m-%d %H:%M") for k in kept] == [
+        "11-30 16:00",
+        "12-01 04:00",
+        "12-01 09:30",
+        "12-31 16:00",
     ]

@@ -24,7 +24,7 @@ struct DashboardView: View {
 
                     // Overview
                     if vis("portfolioHero") {
-                        PortfolioHeroCard(metrics: viewModel.metrics, currency: cur, longHistory: viewModel.heroHistory, intradayHistory: viewModel.heroIntraday, wtdHistory: viewModel.heroWTD, isTrading: appState.marketSession?.isTrading == true, sessionWindows: appState.sessionWindows, isLoading: viewModel.isLoading)
+                        PortfolioHeroCard(metrics: viewModel.metrics, currency: cur, longHistory: viewModel.heroHistory, intradayHistory: viewModel.heroIntraday, wtdHistory: viewModel.heroWTD, mtdHistory: viewModel.heroMTD, isTrading: appState.marketSession?.isTrading == true, sessionWindows: appState.sessionWindows, isLoading: viewModel.isLoading, onOpenMTD: { await viewModel.loadHeroMTD() })
                     }
                     if vis("todayStrip") {
                         TodayStripCard(holdings: viewModel.holdings, currency: cur,
@@ -94,7 +94,7 @@ struct DashboardView: View {
 
                     // Overview
                     if vis("portfolioHero") {
-                        PortfolioHeroCard(metrics: viewModel.metrics, currency: cur, longHistory: viewModel.heroHistory, intradayHistory: viewModel.heroIntraday, wtdHistory: viewModel.heroWTD, isTrading: appState.marketSession?.isTrading == true, sessionWindows: appState.sessionWindows, isLoading: viewModel.isLoading)
+                        PortfolioHeroCard(metrics: viewModel.metrics, currency: cur, longHistory: viewModel.heroHistory, intradayHistory: viewModel.heroIntraday, wtdHistory: viewModel.heroWTD, mtdHistory: viewModel.heroMTD, isTrading: appState.marketSession?.isTrading == true, sessionWindows: appState.sessionWindows, isLoading: viewModel.isLoading, onOpenMTD: { await viewModel.loadHeroMTD() })
                     }
                     if vis("todayStrip") {
                         TodayStripCard(holdings: viewModel.holdings, currency: cur,

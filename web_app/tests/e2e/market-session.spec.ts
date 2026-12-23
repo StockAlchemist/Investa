@@ -92,3 +92,35 @@ test('the hero 1D chart shades pre-market and after hours', async ({ page }) => 
     await page.goto('/');
     await expect(page.locator('[data-testid="hero-extended-hours-band"]')).toHaveCount(2);
 });
+
+// MTD draws half-hour steps, fetched when it is opened, from the last regular
+// close before the month.
+test('the hero MTD chart uses half-hour steps', async ({ page }) => {
+    await loginAsMockUser(page);
+    await page.clock.install({ time: new Date('2026-12-03T02:00:00Z') }); // 2 Dec, 21:00 New York
+    const asked: string[] = [];
+    await page.route(/\/api\/market_status(\/|\?|$)/, route => route.fulfill({ json: STATUS.closed }));
+    await page.route(/\/api\/history(\/|\?|$)/, route => {
+        const q = new URL(route.request().url()).searchParams;
+        if (q.get('period') !== 'mtd') return route.fallback();
+        asked.push(q.get('interval') ?? '');
+        const at = ['11-30T16:00', '12-01T04:00', '12-01T09:30', '12-01T16:00', '12-02T09:30', '12-02T20:00'];
+        return route.fulfill({
+            json: at.map((t, i) => ({ date: `2026-${t}:00-05:00`, value: 100000 + i * 1000, twr: i })),
+        });
+    });
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.goto('/');
+    const hero = page.getByRole('region', { name: 'Portfolio value' });
+    await expect(hero.getByRole('radio', { name: 'MTD' })).toBeVisible();
+    expect(asked).toEqual([]);
+    await hero.getByRole('radio', { name: 'MTD' }).click();
+    await expect(hero).toContainText('5.00%');
+    expect(asked).toEqual(['30m']);
+    await expect(page.locator('[data-testid="hero-extended-hours-band"]')).toHaveCount(0);
+
+    const chart = (await hero.locator('.recharts-surface').boundingBox())!;
+    await page.mouse.move(chart.x + chart.width * 0.4, chart.y + chart.height / 2);
+    await expect(hero).toContainText('Tue, 01 Dec 9:30 AM');
+    await expect(hero).toContainText('since 30 Nov 4:00 PM');
+});

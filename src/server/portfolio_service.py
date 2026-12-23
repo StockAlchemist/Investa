@@ -1158,6 +1158,10 @@ async def _calculate_historical_performance_internal(
             end_date = start_date + timedelta(days=1)
     elif period == "5d" or period == "7d":
         start_date = end_date - timedelta(days=7)
+    elif period == "mtd":
+        # The market month so far. Not "1m": thirty days back from the 31st
+        # does not reach the 1st.
+        start_date = (end_date - timedelta(days=1)).replace(day=1)
     elif period == "1m":
         start_date = end_date - timedelta(days=30)
     elif period == "3m":
@@ -1358,6 +1362,21 @@ async def _calculate_historical_performance_internal(
             try:
                 # Use localized Timestamp for comparison
                 ds_ts = pd.Timestamp(display_start_date, tz="UTC")
+
+                if period == "mtd" and is_intraday:
+                    # A month starts from the last regular close before it, as
+                    # its daily twin does. The previous session's after-hours
+                    # bars would move that anchor, and those past 19:00 New
+                    # York time are already the 1st in UTC.
+                    prior = session_window(start_date)
+                    if prior is not None:
+                        first_day = pd.Timestamp(
+                            display_start_date, tz="America/New_York"
+                        )
+                        daily_df = daily_df[
+                            (daily_df.index <= pd.Timestamp(prior["regular_close"]))
+                            | (daily_df.index >= first_day)
+                        ]
 
                 df_before = daily_df[daily_df.index < ds_ts]
                 df_display = daily_df[daily_df.index >= ds_ts]

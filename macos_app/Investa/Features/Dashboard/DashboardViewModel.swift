@@ -15,6 +15,8 @@ final class DashboardViewModel: ObservableObject {
     @Published var heroHistory: [PerformancePoint] = []
     @Published var heroIntraday: [PerformancePoint] = []
     @Published var heroWTD: [PerformancePoint] = []
+    /// The market month in half-hour steps, fetched once MTD is opened.
+    @Published var heroMTD: [PerformancePoint] = []
     @Published var risk: RiskMetrics?
     @Published var projection: Projection?
     /// Loaded only when the user opens the projection card's Backtest tab —
@@ -44,6 +46,9 @@ final class DashboardViewModel: ObservableObject {
     private var backtestRequested = false
 
     private var holdingsQuery: [URLQueryItem] = []
+    private var heroMTDQuery: [URLQueryItem] = []
+    /// Whether MTD has been opened: once it has, a reload refetches it.
+    private var heroMTDRequested = false
     private var reviewCancellable: AnyCancellable?
 
     init(api: APIClient = .shared) {
@@ -84,7 +89,7 @@ final class DashboardViewModel: ObservableObject {
             loadedScope = nil
             metrics = nil; holdings = []; risk = nil; projection = nil; health = nil
             attribution = nil; dividendEvents = []; earningsEvents = []
-            heroHistory = []; heroIntraday = []; heroWTD = []; calculatedAt = nil; backendRefreshing = false
+            heroHistory = []; heroIntraday = []; heroWTD = []; heroMTD = []; calculatedAt = nil; backendRefreshing = false
             projectionBacktest = nil; backtestKey = nil; isLoadingBacktest = false; chartCache.removeAll()
             history = []
         }
@@ -121,9 +126,11 @@ final class DashboardViewModel: ObservableObject {
                 self.chartCache[chartKey] = value
             }
             let needsHero = needsCore && visibleItems.contains("portfolioHero")
+            self.heroMTDQuery = base + [URLQueryItem(name: "period", value: "mtd"), URLQueryItem(name: "interval", value: "30m")]
             async let heroHistory: Void = self.fetch("/history", query: base + [URLQueryItem(name: "period", value: "1y"), URLQueryItem(name: "interval", value: "1d")], revision: revision, enabled: needsHero) { (value: [PerformancePoint]) in self.heroHistory = value }
             async let heroIntraday: Void = self.fetch("/history", query: base + [URLQueryItem(name: "period", value: "1d"), URLQueryItem(name: "interval", value: "5m")], revision: revision, enabled: needsHero) { (value: [PerformancePoint]) in self.heroIntraday = value }
             async let heroWTD: Void = self.fetch("/history", query: base + [URLQueryItem(name: "period", value: "5d"), URLQueryItem(name: "interval", value: "15m")], revision: revision, enabled: needsHero) { (value: [PerformancePoint]) in self.heroWTD = value }
+            async let heroMTD: Void = self.fetch("/history", query: self.heroMTDQuery, revision: revision, enabled: needsHero && self.heroMTDRequested) { (value: [PerformancePoint]) in self.heroMTD = value }
             // The YTD card reads the summary's ytd_return; only Risk Analytics needs this.
             async let risk: Void = self.fetch("/risk_metrics", query: core, revision: revision, enabled: needsCore && visibleItems.contains("riskMetrics")) { (value: RiskMetrics) in self.risk = value }
             async let projection: Void = self.fetch("/projection", query: base, revision: revision, enabled: needsCore && visibleItems.contains("projection")) { (value: Projection) in self.projection = value }
@@ -131,7 +138,7 @@ final class DashboardViewModel: ObservableObject {
             async let attr: Void = self.fetch("/attribution", query: core, revision: revision, enabled: needsCore && !visibleItems.isDisjoint(with: ["sectorContribution", "topContributors"])) { (value: Attribution) in self.attribution = value }
             async let dividends: Void = self.fetch("/dividend_calendar", query: base, revision: revision, enabled: needsCore && visibleItems.contains("dashboardEvents")) { (value: [DividendEvent]) in self.dividendEvents = value }
             async let earnings: Void = self.fetch("/earnings_calendar", query: accountItems, revision: revision, enabled: needsCore && visibleItems.contains("dashboardEvents")) { (value: [EarningsEvent]) in self.earningsEvents = value }
-            _ = await (headline, summary, holdings, history, heroHistory, heroIntraday, heroWTD, risk, projection, health, attr, dividends, earnings)
+            _ = await (headline, summary, holdings, history, heroHistory, heroIntraday, heroWTD, heroMTD, risk, projection, health, attr, dividends, earnings)
             guard self.generation == revision, !Task.isCancelled else { return }
             if self.errorMessage == nil { self.loadedScope = scope }
             if self.backtestRequested && needsCore { await self.loadProjectionBacktest(currency: currency, accounts: accounts) }
@@ -156,6 +163,18 @@ final class DashboardViewModel: ObservableObject {
             guard generation == revision, !Task.isCancelled else { return }
             widgetErrors[path] = error.localizedDescription
             if critical { errorMessage = "Could not load portfolio data. Retry to update it." }
+        }
+    }
+
+    /// Fetch the hero's half-hourly month the first time MTD is opened: it needs
+    /// every holding's bars, too much for each dashboard load.
+    func loadHeroMTD() async {
+        guard !heroMTDRequested else { return }
+        heroMTDRequested = true
+        // Before the first load there is no selection yet; that load fetches it.
+        guard !heroMTDQuery.isEmpty else { return }
+        await fetch("/history", query: heroMTDQuery, revision: generation, enabled: true) { (value: [PerformancePoint]) in
+            self.heroMTD = value
         }
     }
 

@@ -19,4 +19,17 @@ final class HeroChartTooltipTests: XCTestCase {
     func testDailyPointIsACalendarDay() {
         XCTAssertEqual(PortfolioHeroCard.pointLabel("2026-09-24", weekday: true), "24 Sep 2026")
     }
+
+    func testMTDPrefersItsHalfHourlyHistoryAndFallsBackToDaily() {
+        func point(_ date: String) -> PerformancePoint {
+            PerformancePoint(date: date, value: 1, twr: nil, drawdown: nil)
+        }
+        let daily = [point("2026-12-01")], fine = [point("2026-12-01T14:30:00Z")]
+        func dates(_ period: HeroPeriod, mtd: [PerformancePoint]) -> [String] {
+            PortfolioHeroCard.history(for: period, wtd: [], mtd: mtd, long: daily).map(\.date)
+        }
+        XCTAssertEqual(dates(.mtd, mtd: fine), fine.map(\.date))
+        XCTAssertEqual(dates(.mtd, mtd: []), daily.map(\.date))
+        XCTAssertEqual(dates(.ytd, mtd: fine), daily.map(\.date))
+    }
 }
