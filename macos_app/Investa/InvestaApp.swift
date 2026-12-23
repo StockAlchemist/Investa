@@ -107,6 +107,9 @@ struct InvestaApp: App {
 extension Notification.Name {
     /// Posted by the Refresh menu command (⌘R); the dashboard reloads on it.
     static let refreshRequested = Notification.Name("investa.refreshRequested")
+    /// Posted when a stock's AI review arrives. `object` is a `ReviewedScore`;
+    /// the dashboard re-reads its holdings if the score has changed.
+    static let aiReviewLoaded = Notification.Name("investa.aiReviewLoaded")
     /// Posted by ⌘K to open the command palette.
     static let commandPalette = Notification.Name("investa.commandPalette")
     /// Posted by the Go menu (⌘1–⌘0) to navigate to a sidebar section.

@@ -92,6 +92,43 @@ final class PortfolioRuntimeTests: XCTestCase {
         XCTAssertEqual(query.first { $0.name == "accounts" }?.value, "Taxable")
     }
 
+    /// A finished review reloads the holdings alone, and only when the score
+    /// the table shows is out of date.
+    func testNewReviewScoreReloadsHoldings() async throws {
+        var paths: [String] = []
+        var stored = "null"
+        MockURLProtocol.requestHandler = { request in
+            let path = request.url!.path
+            paths.append(path)
+            let body = path.hasSuffix("/holdings") ? "[{\"Symbol\":\"FUND\",\"ai_score\":\(stored)}]"
+                : path.contains("/summary") ? "{\"metrics\":{\"market_value\":100}}" : "[]"
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+        }
+        defer { MockURLProtocol.requestHandler = nil }
+        let model = DashboardViewModel(api: client())
+        model.reload(currency: "THB", accounts: nil, period: .oneYear, showClosed: false, benchmarks: [], visibleItems: [])
+        await settled(model)
+        XCTAssertNil(model.holdings.first?.double("ai_score"))
+
+        let review = try JSONDecoder().decode(StockAnalysis.self, from: Data("""
+        {"scorecard":{"moat":8,"financial_strength":8,"predictability":6,"growth":8}}
+        """.utf8))
+        let reviewed = try XCTUnwrap(ReviewedScore(symbol: "FUND", review: review))
+        XCTAssertEqual(reviewed.score, 7.5)
+
+        stored = "7.5"
+        paths = []
+        NotificationCenter.default.post(name: .aiReviewLoaded, object: reviewed)
+        for _ in 0..<200 where model.holdings.first?.double("ai_score") == nil {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(model.holdings.first?.double("ai_score"), 7.5)
+        XCTAssertEqual(paths.count, 1)
+
+        await model.refreshHoldings(after: reviewed)
+        XCTAssertEqual(paths.count, 1, "an unchanged score reloads nothing")
+    }
+
     func testSharedContractFixtureDecodes() throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "portfolio_contract", withExtension: "json"))
         struct Fixture: Decodable { let summary: SummaryResponse; let holdings: [Holding]; let history: [PerformancePoint] }

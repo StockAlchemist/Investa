@@ -660,6 +660,20 @@ struct StockAnalysis: Decodable, Sendable {
     }
 }
 
+/// The one number the tables show for a review: the mean of its scorecard.
+struct ReviewedScore: Sendable {
+    let symbol: String
+    let score: Double
+
+    init?(symbol: String, review: StockAnalysis?) {
+        guard review?.error == nil, let card = review?.scorecard else { return nil }
+        let scores = [card.moat, card.financialStrength, card.predictability, card.growth].compactMap { $0 }
+        guard !scores.isEmpty else { return nil }
+        self.symbol = symbol
+        score = scores.reduce(0, +) / Double(scores.count)
+    }
+}
+
 // MARK: - Earlier AI reviews (`GET /api/stock-analysis/{symbol}/history`)
 
 /// An earlier AI review of a stock, kept when a newer one replaced it. Same

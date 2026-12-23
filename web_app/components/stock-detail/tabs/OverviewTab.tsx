@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
     Wallet,
     Calendar,
@@ -29,6 +30,7 @@ import StockKeyMetrics from '../../StockKeyMetrics';
 import { cn, formatCurrency, formatPercent as formatPercentShared } from '../../../lib/utils';
 import { normalizeDividendYield, normalizeExpenseRatio } from '../../../lib/dividend';
 import { formatCalendarDate } from '../../../lib/market_time';
+import { refreshHoldingsAfterReview } from '../../../lib/ai_score';
 import { fetchStockAnalysis, type StockAnalysisResponse } from '../../../lib/api';
 import type { TabType } from '../types';
 
@@ -67,6 +69,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     onRefreshData,
     onSelectTab,
 }) => {
+    const queryClient = useQueryClient();
     const [summaryExpanded, setSummaryExpanded] = useState(false);
     const [analysis, setAnalysis] = useState<StockAnalysisResponse | null>(null);
 
@@ -77,16 +80,17 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             let active = true;
             fetchStockAnalysis(activeSymbol)
                 .then(data => {
-                    if (active && data && !data.error) {
-                        setAnalysis(data);
-                    }
+                    if (!data || data.error) return;
+                    // Even after the page is closed: the review is saved by then.
+                    refreshHoldingsAfterReview(queryClient, activeSymbol, data);
+                    if (active) setAnalysis(data);
                 })
                 .catch(err => {
                     console.debug("Overview AI analysis fetch (non-critical):", err);
                 });
             return () => { active = false; };
         }
-    }, [activeSymbol]);
+    }, [activeSymbol, queryClient]);
 
     useEffect(() => {
         const handler = (e: Event) => {

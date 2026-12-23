@@ -206,6 +206,9 @@ final class StockDetailViewModel: ObservableObject {
                 "/stock-analysis/\(symbol)",
                 query: [URLQueryItem(name: "force", value: force ? "true" : "false")]
             )
+            if let reviewed = ReviewedScore(symbol: symbol, review: analysis) {
+                NotificationCenter.default.post(name: .aiReviewLoaded, object: reviewed)
+            }
         } catch let error as APIError {
             errorMessage = error.errorDescription
         } catch { errorMessage = error.localizedDescription }
