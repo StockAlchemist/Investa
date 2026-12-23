@@ -56,9 +56,9 @@ def _message(review=REVIEW, stop="end_turn", model="claude-opus-5-6", text=None)
 # --- the review's shape -------------------------------------------------------
 
 
-def _example_json() -> dict:
+def _example_json(prompt: str | None = None) -> dict:
     """The JSON example the prompt shows the model, parsed out of the prompt."""
-    prompt = aa.build_review_prompt("ACME", {}, {})
+    prompt = prompt or aa.build_review_prompt("ACME", {}, {})
     block = prompt[prompt.index("Return STRICT JSON only:") :]
     block = block[block.index("{") : block.rindex("}") + 1]
     return json.loads(block)
@@ -84,7 +84,7 @@ def test_schema_has_every_field_the_prompt_asks_for():
 
 def test_schema_requires_every_field_and_forbids_extras():
     # A test review without the schema silently dropped "summary".
-    for path, node in _walk(cr.REVIEW_SCHEMA):
+    for path, node in [*_walk(cr.REVIEW_SCHEMA), *_walk(cr.REQUEST_SCHEMA)]:
         if node.get("type") == "object":
             assert node["additionalProperties"] is False, path
             assert set(node["required"]) == set(node["properties"]), path
@@ -92,7 +92,7 @@ def test_schema_requires_every_field_and_forbids_extras():
 
 def test_schema_uses_only_keywords_structured_outputs_accepts():
     banned = {"minimum", "maximum", "minLength", "maxLength", "nullable", "pattern"}
-    for path, node in _walk(cr.REVIEW_SCHEMA):
+    for path, node in [*_walk(cr.REVIEW_SCHEMA), *_walk(cr.REQUEST_SCHEMA)]:
         assert not banned & set(node), path
 
 
@@ -101,12 +101,38 @@ def test_request_sends_schema_and_medium_effort_and_no_thinking():
     assert "thinking" not in params  # always on for these models
     assert params["output_config"]["effort"] == "medium"
     fmt = params["output_config"]["format"]
-    assert fmt == {"type": "json_schema", "schema": cr.REVIEW_SCHEMA}
+    assert fmt == {"type": "json_schema", "schema": cr.REQUEST_SCHEMA}
     assert params["max_tokens"] >= 8000
 
 
+def test_claude_prompt_and_request_schema_ask_for_the_same_flat_fields():
+    # Asked for an "analysis" object, Opus wrote "summary" inside it and the
+    # schema cut off 279 of 902 reviews.
+    prompt = aa.build_review_prompt("ACME", {}, {}, web_access=False, for_claude=True)
+    example = _example_json(prompt)
+    schema = cr.request_params(prompt, "m")["output_config"]["format"]["schema"]
+    assert list(schema["properties"]) == list(example) == schema["required"]
+    assert "analysis" not in example
+    assert not any(isinstance(v, str) for v in example["scorecard"].values())
+
+
+def test_parse_groups_the_flat_analysis_for_the_clients():
+    flat = {k: v for k, v in REVIEW.items() if k != "analysis"}
+    flat.update(
+        moat_analysis="Wide.",
+        financial_strength_analysis="Strong.",
+        predictability_analysis="Steady.",
+        growth_analysis="Moderate.",
+    )
+    review, reason = cr.parse_review(_message(flat))
+    assert reason == "ok" and review == REVIEW
+    del flat["growth_analysis"]
+    review, reason = cr.parse_review(_message(flat))
+    assert review is None and reason == "missing analysis.growth_perspective"
+
+
 def test_claude_prompt_carries_the_length_line_and_gemini_prompt_does_not():
-    claude = aa.build_review_prompt("ACME", {}, {}, web_access=False, length_cap=True)
+    claude = aa.build_review_prompt("ACME", {}, {}, web_access=False, for_claude=True)
     gemini = aa.build_review_prompt("ACME", {}, {})
     assert "about 80 words for each analysis field" in claude
     assert "at most 40 words for the summary" in claude
@@ -257,7 +283,7 @@ def test_claude_review_records_its_model_usage_and_no_search(env, monkeypatch):
     assert env["gemini_calls"] == []  # Gemini never asked
     sent = fake.calls[0]
     assert sent["model"] == "claude-opus-5-6"
-    assert sent["output_config"]["format"]["schema"] is cr.REVIEW_SCHEMA
+    assert sent["output_config"]["format"]["schema"] is cr.REQUEST_SCHEMA
     assert "thinking" not in sent
     with open(os.path.join(env["cache_dir"], "ACME_analysis.json")) as f:
         cached = json.load(f)
@@ -362,7 +388,7 @@ def test_one_batch_for_every_ticker_written_through_the_cache_path(batch_env):
     assert {r["custom_id"] for r in reqs} == {"sp500-BRK_2EB", "sp400-RS", "sp400-FAIL"}
     for r in reqs:
         assert r["params"]["model"] == "claude-sonnet-5-6"
-        assert r["params"]["output_config"]["format"]["schema"] is cr.REVIEW_SCHEMA
+        assert r["params"]["output_config"]["format"]["schema"] is cr.REQUEST_SCHEMA
         assert cr.LENGTH_LINE in r["params"]["messages"][0]["content"]
 
     assert written == 2  # FAIL errored and is left for the next pass

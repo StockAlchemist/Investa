@@ -103,7 +103,7 @@ LENGTH_LINE = (
 _SCORE = {"type": "number"}
 _TEXT = {"type": "string"}
 
-# Matches the JSON generate_stock_review asks for and the clients read. Every
+# The review as the clients read it and Gemini is asked for it. Every
 # field is required: a test review without this silently dropped "summary".
 REVIEW_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -156,6 +156,70 @@ REVIEW_SCHEMA: dict[str, Any] = {
 }
 
 
+# Claude is asked for the four analysis texts as top-level fields, and
+# parse_review groups them back into REVIEW_SCHEMA's shape. Asked for them inside
+# an "analysis" object, Opus 5.6 often ran on and wrote "summary" in there too.
+# The schema refuses that, so the answer stopped with schema_enforcement_failed,
+# billed and unusable: 279 of 902 reviews on 2026-12-23.
+_ANALYSIS_FIELDS = {
+    "moat_analysis": "moat",
+    "financial_strength_analysis": "financial_strength",
+    "predictability_analysis": "predictability",
+    "growth_analysis": "growth_perspective",
+}
+
+
+def _request_schema() -> dict[str, Any]:
+    """REVIEW_SCHEMA as Claude is sent it, with the analysis texts flattened."""
+    props: dict[str, Any] = {}
+    for key, node in REVIEW_SCHEMA["properties"].items():
+        if key == "analysis":
+            props.update({field: _TEXT for field in _ANALYSIS_FIELDS})
+        else:
+            props[key] = node
+    return {
+        "type": "object",
+        "properties": props,
+        "required": list(props),
+        "additionalProperties": False,
+    }
+
+
+REQUEST_SCHEMA = _request_schema()
+
+# The example the prompt shows Claude; the same fields as REQUEST_SCHEMA.
+RESPONSE_EXAMPLE = """{
+  "scorecard": {
+    "moat": 0.0,
+    "financial_strength": 0.0,
+    "predictability": 0.0,
+    "growth": 0.0
+  },
+  "moat_analysis": "...",
+  "financial_strength_analysis": "...",
+  "predictability_analysis": "...",
+  "growth_analysis": "...",
+  "summary": "One-or-two-sentence verdict on the business.",
+  "sentiment": 50.0,
+  "catalysts": [
+    {"event": "Event name", "date": "Estimated date", "impact": "High/Medium/Low"}
+  ]
+}"""
+
+
+def _group_analysis(review: Any) -> Any:
+    """Claude's flat answer in the shape the clients read."""
+    if not isinstance(review, dict) or "analysis" in review:
+        return review
+    out: dict[str, Any] = {}
+    for key, value in review.items():
+        if key in _ANALYSIS_FIELDS:
+            out.setdefault("analysis", {})[_ANALYSIS_FIELDS[key]] = value
+        else:
+            out[key] = value
+    return out
+
+
 def request_params(prompt: str, model: str) -> dict[str, Any]:
     """The Messages API body for one review.
 
@@ -167,7 +231,7 @@ def request_params(prompt: str, model: str) -> dict[str, Any]:
         "max_tokens": MAX_TOKENS,
         "output_config": {
             "effort": EFFORT,
-            "format": {"type": "json_schema", "schema": REVIEW_SCHEMA},
+            "format": {"type": "json_schema", "schema": REQUEST_SCHEMA},
         },
         "messages": [{"role": "user", "content": prompt}],
     }
@@ -209,7 +273,7 @@ def parse_review(message: Any) -> tuple[dict | None, str]:
     if not texts:
         return None, "no text block"
     try:
-        review = json.loads(texts[-1])
+        review = _group_analysis(json.loads(texts[-1]))
     except ValueError as e:
         return None, f"invalid JSON: {e}"
     problem = _validate(review)

@@ -60,19 +60,42 @@ def _with_provenance(review: dict, provenance: dict | None) -> dict:
     return out
 
 
+# The JSON Gemini is shown. Claude gets claude_reviews.RESPONSE_EXAMPLE.
+_RESPONSE_EXAMPLE = """{
+  "scorecard": {
+    "moat": 0.0,
+    "financial_strength": 0.0,
+    "predictability": 0.0,
+    "growth": 0.0
+  },
+  "analysis": {
+    "moat": "...",
+    "financial_strength": "...",
+    "predictability": "...",
+    "growth_perspective": "..."
+  },
+  "summary": "One-or-two-sentence verdict on the business.",
+  "sentiment": 50.0,
+  "catalysts": [
+    {"event": "Event name", "date": "Estimated date", "impact": "High/Medium/Low"}
+  ]
+}"""
+
+
 def build_review_prompt(
     symbol: str,
     fund_data: dict,
     ratios_data: dict,
     *,
     web_access: bool = True,
-    length_cap: bool = False,
+    for_claude: bool = False,
 ) -> str:
     """The stock-review prompt, shared by every provider.
 
     ``web_access`` says whether the model can search; a model that cannot is
     asked to draw on what it knows rather than told it has web access.
-    ``length_cap`` adds the length line Claude is sent (see claude_reviews).
+    ``for_claude`` adds the length line and asks for Claude's flatter JSON (see
+    claude_reviews).
     """
     fund_data = fund_data or {}
     ratios_data = ratios_data or {}
@@ -99,7 +122,8 @@ def build_review_prompt(
         if web_access
         else "Use the financial data below AND what you know of the company's recent news, earnings, and disclosures."
     )
-    length_line = claude_reviews.LENGTH_LINE if length_cap else ""
+    length_line = claude_reviews.LENGTH_LINE if for_claude else ""
+    example = claude_reviews.RESPONSE_EXAMPLE if for_claude else _RESPONSE_EXAMPLE
 
     prompt = f"""
 You are evaluating {symbol} for a quality-and-value investor in the tradition of Buffett, Munger, and Phil Fisher. The investor wants a small number of great businesses bought below intrinsic value and held for a very long time. Analyse this business accordingly — do NOT frame your answer around short-term trading, technicals, momentum, or analyst price-target consensus.
@@ -129,25 +153,7 @@ In the analysis text:
 - The summary should be a one-or-two-sentence verdict on the BUSINESS — not the stock chart.
 {length_line}
 Return STRICT JSON only:
-{{
-  "scorecard": {{
-    "moat": 0.0,
-    "financial_strength": 0.0,
-    "predictability": 0.0,
-    "growth": 0.0
-  }},
-  "analysis": {{
-    "moat": "...",
-    "financial_strength": "...",
-    "predictability": "...",
-    "growth_perspective": "..."
-  }},
-  "summary": "One-or-two-sentence verdict on the business.",
-  "sentiment": 50.0,
-  "catalysts": [
-    {{"event": "Event name", "date": "Estimated date", "impact": "High/Medium/Low"}}
-  ]
-}}
+{example}
 No markdown, no commentary outside the JSON.
 """
 
@@ -459,7 +465,7 @@ def _claude_review(
     """An on-demand review from Claude, saved like any other; None on failure."""
     model = claude_reviews.claude_model("on_demand")
     prompt = build_review_prompt(
-        symbol, fund_data, ratios_data, web_access=False, length_cap=True
+        symbol, fund_data, ratios_data, web_access=False, for_claude=True
     )
     logging.info(
         f"AI Analysis: Attempting review for {symbol} using Claude '{model}'..."
