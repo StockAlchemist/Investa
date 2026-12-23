@@ -94,12 +94,12 @@ struct PortfolioHeroCard: View {
             }
             return (series, dates, dayGLPct, dayGL)
         }
-        let historyToUse = Self.history(for: period, wtd: wtdHistory, mtd: mtdHistory, long: longHistory)
+        let cut = Self.cutoff(period)
+        let historyToUse = Self.history(for: period, wtd: wtdHistory, mtd: mtdHistory, long: longHistory, cutoff: cut)
         let rows = historyToUse.compactMap { p -> (Date, Double, String)? in
             guard let d = p.parsedDate else { return nil }; return (d, p.value, p.date)
         }
         guard !rows.isEmpty else { return ([], [], nil, nil) }
-        let cut = Self.cutoff(period)
         let beforeIdx = rows.firstIndex { $0.0 >= cut }
         let sliced = rows.filter { $0.0 >= cut }
         let anchor = (beforeIdx ?? 0) > 0 ? rows[(beforeIdx ?? 0) - 1] : (sliced.first ?? rows[0])
@@ -134,12 +134,16 @@ struct PortfolioHeroCard: View {
     }
 
     /// The history a window is drawn from. MTD keeps the daily closes until its
-    /// half-hourly history arrives.
+    /// half-hourly history arrives, then starts it from the daily history's last
+    /// close before the month: half-hour bars miss the closing auction, which
+    /// sets the official close and moves prices most at a month's end.
     static func history(for period: HeroPeriod, wtd: [PerformancePoint], mtd: [PerformancePoint],
-                        long: [PerformancePoint]) -> [PerformancePoint] {
+                        long: [PerformancePoint], cutoff: Date) -> [PerformancePoint] {
         switch period {
         case .wtd: return wtd
-        case .mtd where !mtd.isEmpty: return mtd
+        case .mtd where !mtd.isEmpty:
+            guard let close = long.last(where: { ($0.parsedDate ?? .distantFuture) < cutoff }) else { return mtd }
+            return [close] + mtd.filter { ($0.parsedDate ?? .distantPast) >= cutoff }
         default: return long
         }
     }

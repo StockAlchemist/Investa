@@ -161,6 +161,14 @@ function periodCutoff(period: HeroPeriod): Date {
     return dateUtc;
 }
 
+/** The half-hourly month, started from the daily history's last close before it.
+ *  Half-hour bars miss the closing auction, which sets the official close and
+ *  moves prices most at a month's end. */
+function monthFromDailyClose(month: PerformanceData[], daily: PerformanceData[] | undefined, cutoffMs: number): PerformanceData[] {
+    const close = (daily ?? []).filter(d => typeof d.value === 'number' && new Date(d.date).getTime() < cutoffMs).pop();
+    return close ? [close, ...month.filter(d => new Date(d.date).getTime() >= cutoffMs)] : month;
+}
+
 interface HeroPoint { date: string; value: number }
 
 /** An intraday point carries a clock time; a daily one is a bare calendar day. */
@@ -363,14 +371,14 @@ function PortfolioHeroCard({
             if (liveValue != null && liveAt != null && series.length >= 1) series = withLivePoint(series, liveValue, liveAt);
             return { series, pct: dayGLPct ?? null, abs: dayGL ?? null };
         }
+        const cutoff = periodCutoff(heroPeriod);
+        const cutoffMs = cutoff.getTime();
         // MTD draws the daily closes until its half-hourly history arrives.
         const historyToUse = heroPeriod === 'wtd' ? wtdHistory
-            : heroPeriod === 'mtd' && mtdHistory?.length ? mtdHistory
+            : heroPeriod === 'mtd' && mtdHistory?.length ? monthFromDailyClose(mtdHistory, longHistory, cutoffMs)
             : longHistory;
         const longRows = (historyToUse ?? []).filter(d => typeof d.value === 'number' && d.date);
         if (longRows.length === 0) return { series: [], pct: null, abs: null };
-        const cutoff = periodCutoff(heroPeriod);
-        const cutoffMs = cutoff.getTime();
         const sliced = longRows.filter(d => new Date(d.date).getTime() >= cutoffMs);
         // Anchor the period to the last point before the cutoff so the first
         // delta represents the move INTO the period (avoids a misleading flat

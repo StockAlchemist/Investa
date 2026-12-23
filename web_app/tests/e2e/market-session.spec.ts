@@ -93,8 +93,8 @@ test('the hero 1D chart shades pre-market and after hours', async ({ page }) => 
     await expect(page.locator('[data-testid="hero-extended-hours-band"]')).toHaveCount(2);
 });
 
-// MTD draws half-hour steps, fetched when it is opened, from the last regular
-// close before the month.
+// MTD draws half-hour steps, fetched when it is opened, from the daily
+// history's last close before the month.
 test('the hero MTD chart uses half-hour steps', async ({ page }) => {
     await loginAsMockUser(page);
     await page.clock.install({ time: new Date('2026-12-03T02:00:00Z') }); // 2 Dec, 21:00 New York
@@ -102,6 +102,10 @@ test('the hero MTD chart uses half-hour steps', async ({ page }) => {
     await page.route(/\/api\/market_status(\/|\?|$)/, route => route.fulfill({ json: STATUS.closed }));
     await page.route(/\/api\/history(\/|\?|$)/, route => {
         const q = new URL(route.request().url()).searchParams;
+        // The official close, a little off the half-hour bar's.
+        if (q.get('interval') === '1d') {
+            return route.fulfill({ json: [{ date: '2026-11-30T16:00:00-05:00', value: 100500, twr: 0 }] });
+        }
         if (q.get('period') !== 'mtd') return route.fallback();
         asked.push(q.get('interval') ?? '');
         const at = ['11-30T16:00', '12-01T04:00', '12-01T09:30', '12-01T16:00', '12-02T09:30', '12-02T20:00'];
@@ -115,7 +119,7 @@ test('the hero MTD chart uses half-hour steps', async ({ page }) => {
     await expect(hero.getByRole('radio', { name: 'MTD' })).toBeVisible();
     expect(asked).toEqual([]);
     await hero.getByRole('radio', { name: 'MTD' }).click();
-    await expect(hero).toContainText('5.00%');
+    await expect(hero).toContainText('4.48%');
     expect(asked).toEqual(['30m']);
     await expect(page.locator('[data-testid="hero-extended-hours-band"]')).toHaveCount(0);
 
