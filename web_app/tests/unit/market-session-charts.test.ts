@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
     boundsForInstant,
     boundsOf,
     defaultBounds,
     extendedRuns,
     isExtendedInstant,
+    lastSessionPoints,
     nyDate,
     sessionTicks,
     withLiveDailyPoint,
@@ -96,5 +97,74 @@ describe('withLiveDailyPoint', () => {
         expect(withLiveDailyPoint(series, 0, '2026-12-08')).toBe(series);
         expect(withLiveDailyPoint(series, 500, '2026-12-08')).toBe(series);
         expect(withLiveDailyPoint([], 100, '2026-12-08')).toEqual([]);
+    });
+});
+
+// /history stamps a daily point at UTC midnight, so the stamp always carries a
+// clock time. The bare dates above are not what the API sends.
+describe('withLiveDailyPoint on the /history payload shape', () => {
+    const series = [
+        { date: '2026-12-04T00:00:00+00:00', value: 100, twr: 0, drawdown: 0 },
+        { date: '2026-12-07T00:00:00+00:00', value: 110, twr: 10, drawdown: 0 },
+    ];
+
+    it('adds today in pre-market', () => {
+        const out = withLiveDailyPoint(series, 121, '2026-12-08');
+        expect(out).toHaveLength(3);
+        expect(out[2].date).toBe('2026-12-08');
+        expect(out[2].value).toBe(121);
+        expect(out[2].twr).toBeCloseTo(21, 10);
+    });
+
+    it("replaces today's close after hours, keeping its stamp", () => {
+        const withToday = [...series, { date: '2026-12-08T00:00:00+00:00', value: 121, twr: 21, drawdown: 0 }];
+        const out = withLiveDailyPoint(withToday, 99, '2026-12-08');
+        expect(out).toHaveLength(3);
+        expect(out[2].date).toBe('2026-12-08T00:00:00+00:00');
+        expect(out[2].value).toBe(99);
+        expect(out[2].twr).toBeCloseTo(-1, 10);
+    });
+
+    it('still leaves an intraday series alone', () => {
+        for (const stamp of ['2026-12-08T15:30:00-05:00', '2026-12-08T20:30:00+00:00', '2026-12-08 20:30:00']) {
+            const intraday = [...series, { date: stamp, value: 112, twr: 12, drawdown: 0 }];
+            expect(withLiveDailyPoint(intraday, 121, '2026-12-08')).toBe(intraday);
+        }
+    });
+});
+
+describe('lastSessionPoints', () => {
+    // Investa's own clock: device midnight is noon in New York (winter), which
+    // is where the 1D chart used to start.
+    const originalTz = process.env.TZ;
+    beforeAll(() => { process.env.TZ = 'Asia/Bangkok'; });
+    afterAll(() => { process.env.TZ = originalTz; });
+
+    // Half-hour bars, 09:30 to 15:30 New York time.
+    const bars = (day: string) => {
+        const out: { timestamp: number }[] = [];
+        for (let t = at(`${day}T09:30:00-05:00`); t <= at(`${day}T15:30:00-05:00`); t += 30 * 60000) out.push({ timestamp: t });
+        return out;
+    };
+
+    it('keeps the whole last New York session after the close', () => {
+        const out = lastSessionPoints([...bars('2026-12-07'), ...bars('2026-12-08')]);
+        expect(out).toHaveLength(13);
+        expect(out[0].timestamp).toBe(at('2026-12-08T09:30:00-05:00'));
+        expect(out[out.length - 1].timestamp).toBe(at('2026-12-08T15:30:00-05:00'));
+    });
+
+    it('does not draw yesterday afternoon during the New York morning', () => {
+        // Last bar 10:00 New York = 22:00 Bangkok, the same Bangkok day as
+        // yesterday's New York afternoon.
+        const morning = bars('2026-12-08').slice(0, 2);
+        const out = lastSessionPoints([...bars('2026-12-07'), ...morning]);
+        expect(out).toEqual(morning);
+    });
+
+    it('returns a single session, and nothing, as they are', () => {
+        const one = bars('2026-12-08');
+        expect(lastSessionPoints(one)).toEqual(one);
+        expect(lastSessionPoints([])).toEqual([]);
     });
 });

@@ -59,7 +59,7 @@ describe('KpiStrip', () => {
         expect(screen.getByText('vs NASDAQ')).toBeInTheDocument();
     });
 
-    it('renders all standard KPI tiles: YTD, 1Y, Win Rate, Best Month, Worst Month, Max DD', () => {
+    it('renders all standard KPI tiles: YTD, 1Y, Win rate, Best month, Worst month, Max DD', () => {
         render(
             <KpiStrip
                 data={mockData}
@@ -70,9 +70,9 @@ describe('KpiStrip', () => {
 
         expect(screen.getByText('YTD')).toBeInTheDocument();
         expect(screen.getByText('1Y')).toBeInTheDocument();
-        expect(screen.getByText('Win Rate')).toBeInTheDocument();
-        expect(screen.getByText('Best Month')).toBeInTheDocument();
-        expect(screen.getByText('Worst Month')).toBeInTheDocument();
+        expect(screen.getByText('Win rate')).toBeInTheDocument();
+        expect(screen.getByText('Best month')).toBeInTheDocument();
+        expect(screen.getByText('Worst month')).toBeInTheDocument();
         expect(screen.getByText('Max DD')).toBeInTheDocument();
     });
 

@@ -9,6 +9,7 @@ struct ServerSettingsView: View {
     @State private var serverURL = APIConfig.baseURL
     @State private var serverName = ""
     @State private var isClearingCache = false
+    @State private var confirmingClearCache = false
 
     var body: some View {
         Group {
@@ -95,7 +96,7 @@ struct ServerSettingsView: View {
                         .foregroundStyle(.secondary)
 
                     Button {
-                        clearCache()
+                        confirmingClearCache = true
                     } label: {
                         HStack(spacing: 6) {
                             if isClearingCache {
@@ -111,6 +112,10 @@ struct ServerSettingsView: View {
                     .buttonStyle(.bordered)
                     .tint(Color.brand)
                     .disabled(isClearingCache)
+                    .alert("Clear server cache?", isPresented: $confirmingClearCache) {
+                        Button("Clear", role: .destructive) { clearCache() }
+                        Button("Cancel", role: .cancel) {}
+                    } message: { Text("Cached prices and results are rebuilt on the next load.") }
                 }
                 .padding(18)
                 .card()

@@ -27,12 +27,17 @@ import { StatCard } from '../components/StatCard';
 import { FiftyTwoWeekCard } from '../components/FiftyTwoWeekCard';
 import { UpcomingEventRow } from '../components/UpcomingEventRow';
 import StockKeyMetrics from '../../StockKeyMetrics';
-import { cn, formatCurrency, formatPercent as formatPercentShared } from '../../../lib/utils';
+import { cn, formatCompactNumber, formatCurrency, formatPercent as formatPercentShared } from '../../../lib/utils';
 import { normalizeDividendYield, normalizeExpenseRatio } from '../../../lib/dividend';
 import { formatCalendarDate } from '../../../lib/market_time';
 import { refreshHoldingsAfterReview } from '../../../lib/ai_score';
 import { fetchStockAnalysis, type StockAnalysisResponse } from '../../../lib/api';
 import type { TabType } from '../types';
+
+/** A gain or return, in percent points, always with its sign. */
+function signedPct(points: number): string {
+    return `${points >= 0 ? '+' : ''}${points.toFixed(2)}%`;
+}
 
 function formatPercentPoints(points: number | null | undefined): string {
     if (points === null || points === undefined || isNaN(points)) return "-";
@@ -52,6 +57,9 @@ interface OverviewTabProps {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- userPosition payload
     userPosition: any;
     currency: string;
+    /** Currency of the per-share figures (quote, dividend, intrinsic value):
+        the display currency for a held stock, the stock's own otherwise. */
+    quoteCurrency: string;
     fxRate: number;
     loading: boolean;
     onRefreshData: () => void;
@@ -64,6 +72,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     intrinsicValue,
     userPosition,
     currency,
+    quoteCurrency,
     fxRate,
     loading,
     onRefreshData,
@@ -157,7 +166,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                     <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5">
                         <StatCard
                             label="Quantity"
-                            value={userPosition.Quantity.toLocaleString()}
+                            value={userPosition.Quantity.toLocaleString(undefined, { maximumFractionDigits: 4 })}
                             icon={Hash}
                             color="text-indigo-500"
                         />
@@ -179,7 +188,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                         <StatCard
                             label="Unrealized G/L"
                             value={formatCurrency(userPosition["Unreal. Gain"], currency)}
-                            subValue={userPosition["Unreal. Gain %"] === Infinity ? "∞" : `${(userPosition["Unreal. Gain %"] || 0).toFixed(2)}%`}
+                            subValue={userPosition["Unreal. Gain %"] === Infinity ? "∞" : signedPct(userPosition["Unreal. Gain %"] || 0)}
                             subValueColor={(userPosition["Unreal. Gain %"] || 0) >= 0 ? "text-up" : "text-rose-500"}
                             valueColor={(userPosition["Unreal. Gain"] || 0) >= 0 ? "text-up" : "text-rose-500"}
                             icon={LucideActivity}
@@ -188,7 +197,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                         <StatCard
                             label="Total Return"
                             value={formatCurrency(userPosition["Total Gain"], currency)}
-                            subValue={userPosition["Total Return %"] === Infinity ? "∞" : `${(userPosition["Total Return %"] || 0).toFixed(2)}%`}
+                            subValue={userPosition["Total Return %"] === Infinity ? "∞" : signedPct(userPosition["Total Return %"] || 0)}
                             subValueColor={(userPosition["Total Return %"] || 0) >= 0 ? "text-up" : "text-rose-500"}
                             valueColor={(userPosition["Total Return %"] || 0) >= 0 ? "text-up" : "text-rose-500"}
                             icon={TrendingUp}
@@ -201,7 +210,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                         />
                         <StatCard
                             label="IRR %"
-                            value={userPosition["IRR %"] === Infinity ? "∞" : `${(userPosition["IRR %"] || 0).toFixed(2)}%`}
+                            value={userPosition["IRR %"] === Infinity ? "∞" : signedPct(userPosition["IRR %"] || 0)}
                             icon={LineChartIcon}
                             valueColor={(userPosition["IRR %"] || 0) >= 0 ? "text-up" : "text-rose-500"}
                             color={(userPosition["IRR %"] || 0) >= 0 ? "bg-up/12 text-up" : "bg-rose-500/10 text-rose-500"}
@@ -269,7 +278,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                                 date={upcomingDividend.dividend_date}
                                 timeZone={upcomingDividend.market_timezone}
                                 detail={[
-                                    `${formatCurrency(upcomingDividend.amount_per_share * fxRate, currency)} / share`,
+                                    `${formatCurrency(upcomingDividend.amount_per_share * fxRate, quoteCurrency)} / share`,
                                     upcomingDividend.ex_dividend_date
                                         ? `ex-div ${formatEventDate(upcomingDividend.ex_dividend_date)}`
                                         : null,
@@ -514,11 +523,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 {bestFitValue != null && bestFitValue > 0 && (
                     <StatCard
                         label={`Best-Fit: ${recommendedMethod?.name || 'Valuation Model'}`}
-                        value={formatCurrency(bestFitValue * fxRate, currency)}
+                        value={formatCurrency(bestFitValue * fxRate, quoteCurrency)}
                         subValue={formatUpside(bestFitUpside)}
                         subValueColor={getUpsideColor(bestFitUpside)}
-                        rangeMin={bestFitRange?.bear ? formatCurrency((bestFitRange.bear ?? 0) * fxRate, currency) : undefined}
-                        rangeMax={bestFitRange?.bull ? formatCurrency((bestFitRange.bull ?? 0) * fxRate, currency) : undefined}
+                        rangeMin={bestFitRange?.bear ? formatCurrency((bestFitRange.bear ?? 0) * fxRate, quoteCurrency) : undefined}
+                        rangeMax={bestFitRange?.bull ? formatCurrency((bestFitRange.bull ?? 0) * fxRate, quoteCurrency) : undefined}
                         icon={Sparkles}
                         color="text-indigo-500 dark:text-indigo-400"
                     />
@@ -526,11 +535,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 {blendedValue != null && blendedValue > 0 && (
                     <StatCard
                         label={intrinsicValue.fund_proxy ? "Implied Fund Value" : intrinsicValue.valuation_status === "nav" ? "Net Asset Value (NAV)" : "Blended Intrinsic Value"}
-                        value={formatCurrency(blendedValue * fxRate, currency)}
+                        value={formatCurrency(blendedValue * fxRate, quoteCurrency)}
                         subValue={formatUpside(blendedUpside)}
                         subValueColor={getUpsideColor(blendedUpside)}
-                        rangeMin={intrinsicValue.range?.bear ? formatCurrency((intrinsicValue.range.bear ?? 0) * fxRate, currency) : undefined}
-                        rangeMax={intrinsicValue.range?.bull ? formatCurrency((intrinsicValue.range.bull ?? 0) * fxRate, currency) : undefined}
+                        rangeMin={intrinsicValue.range?.bear ? formatCurrency((intrinsicValue.range.bear ?? 0) * fxRate, quoteCurrency) : undefined}
+                        rangeMax={intrinsicValue.range?.bull ? formatCurrency((intrinsicValue.range.bull ?? 0) * fxRate, quoteCurrency) : undefined}
                         icon={Scale}
                         color="text-indigo-500 dark:text-indigo-400"
                     />
@@ -547,12 +556,12 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 </div>
             ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                    <StatCard label="Market Cap" value={formatCurrency(fundamentals.marketCap)} icon={Globe} color="text-indigo-400" />
+                    <StatCard label="Market Cap" value={formatCompactNumber(fundamentals.marketCap, fundamentals.currency ?? 'USD')} icon={Globe} color="text-indigo-400" />
                     <FiftyTwoWeekCard
                         low={fundamentals.fiftyTwoWeekLow}
                         high={fundamentals.fiftyTwoWeekHigh}
                         price={fundamentals.currentPrice ?? fundamentals.regularMarketPrice}
-                        format={(v) => formatCurrency(v)}
+                        format={(v) => formatCurrency(v, fundamentals.currency ?? quoteCurrency)}
                     />
                     {(() => {
                         const expensePct = normalizeExpenseRatio(

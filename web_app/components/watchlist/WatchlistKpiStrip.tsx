@@ -25,15 +25,15 @@ function KpiTile({ label, value, sub, tone = 'neutral', icon: Icon }: KpiTilePro
         : 'text-foreground';
     return (
         <div className="min-w-0 px-1 py-1.5 xl:flex-1 xl:min-w-[120px] xl:px-4 xl:py-2.5 xl:first:pl-0 xl:last:pr-0">
-            <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.06em] text-muted-foreground/80 font-semibold mb-1.5">
+            <div className="flex items-center gap-1.5 text-xs leading-4 text-muted-foreground mb-1 whitespace-nowrap">
                 {Icon && <Icon className="w-3 h-3 shrink-0" />}
                 <span className="truncate">{label}</span>
             </div>
-            <div className={cn('text-lg sm:text-xl font-bold tabular-nums leading-none truncate', toneClass)}>
+            <div className={cn('text-lg sm:text-xl font-bold tabular-nums leading-none whitespace-nowrap', toneClass)}>
                 {value}
             </div>
             {sub && (
-                <div className="text-[10px] text-muted-foreground/70 tabular-nums mt-1 leading-none truncate">
+                <div className="text-[10px] text-muted-foreground/70 tabular-nums mt-1 leading-none whitespace-nowrap">
                     {sub}
                 </div>
             )}
@@ -77,14 +77,14 @@ export default function WatchlistKpiStrip({ items }: WatchlistKpiStripProps) {
                     icon={Hash}
                 />
                 <KpiTile
-                    label="Avg Day Change"
+                    label="Avg day change"
                     value={m.avg != null ? fmtPct(m.avg) : '–'}
                     sub={`${m.advancers} up · ${m.decliners} down`}
                     tone={(m.avg ?? 0) >= 0 ? 'pos' : 'neg'}
                     icon={Activity}
                 />
                 <KpiTile
-                    label="Best Today"
+                    label="Best today"
                     value={m.best ? fmtPct(m.best.pct) : '–'}
                     sub={m.best ? (
                         <button
@@ -99,7 +99,7 @@ export default function WatchlistKpiStrip({ items }: WatchlistKpiStripProps) {
                     icon={TrendingUp}
                 />
                 <KpiTile
-                    label="Worst Today"
+                    label="Worst today"
                     value={m.worst ? fmtPct(m.worst.pct) : '–'}
                     sub={m.worst ? (
                         <button

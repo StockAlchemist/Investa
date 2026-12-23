@@ -28,12 +28,13 @@ function TabButton({ active, onClick, icon: Icon, label }: {
         <button
             onClick={onClick}
             className={cn(
-                "py-4 px-4 flex items-center gap-2 text-sm font-medium transition-all relative border-b-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/25 cursor-pointer",
+                "py-2.5 sm:py-4 px-2.5 sm:px-4 flex flex-col sm:flex-row items-center gap-1 sm:gap-2 text-[11px] sm:text-sm font-medium transition-all relative border-b-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/25 cursor-pointer",
                 active ? "text-indigo-600 dark:text-indigo-400 border-indigo-500" : "text-muted-foreground hover:text-foreground border-transparent"
             )}
         >
             <Icon className="w-5 h-5 sm:w-4 sm:h-4" />
-            <span className="whitespace-nowrap hidden sm:inline">{label}</span>
+            {/* Named at every width, as the native tab strip is; the strip scrolls. */}
+            <span className="whitespace-nowrap">{label}</span>
         </button>
     );
 }
@@ -44,7 +45,7 @@ export const StockDetailTabs: React.FC<StockDetailTabsProps> = ({
     isEtf,
 }) => {
     return (
-        <div className="px-4 sm:px-6 flex justify-around sm:justify-start gap-2 sm:gap-6 overflow-x-auto no-scrollbar">
+        <div className="px-4 sm:px-6 flex justify-start gap-2 sm:gap-6 overflow-x-auto no-scrollbar">
             <TabButton
                 active={activeTab === 'overview'}
                 onClick={() => setActiveTab('overview')}

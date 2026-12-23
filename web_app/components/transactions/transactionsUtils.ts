@@ -38,6 +38,11 @@ export function isCashSymbol(symbol: string | undefined): boolean {
     return s === '$CASH' || s === 'CASH' || s.startsWith('CASH (');
 }
 
+/** A cash leg the backend wrote to balance a trade ("Auto-cash for Buy AAPL"). */
+export function isInternalCash(tx: Transaction): boolean {
+    return isCashSymbol(tx.Symbol) && (tx.Note || '').toLowerCase().startsWith('auto-cash');
+}
+
 export function displayAmount(tx: Transaction): number {
     const total = Math.abs(Number(tx['Total Amount']) || 0);
     if (total > 1e-9) return total;

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { chartDay, chartInstant, formatCalendarDate, formatMarketTime } from '../../lib/market_time';
+import { chartDay, chartInstant, formatCalendarDate, formatCalendarDayMonth, formatMarketTime } from '../../lib/market_time';
 
 // Investa's own clock, where every shape below used to go wrong.
 // Node re-reads TZ when it is assigned at runtime.
@@ -31,6 +31,18 @@ describe('chartDay', () => {
         expect(chartDay(DAILY_BARE)).toBe('2026-08-05');
         expect(chartDay(Date.parse(DAILY_UTC_MIDNIGHT))).toBe('2026-08-05');
         expect(formatCalendarDate(chartDay(DAILY_UTC_MIDNIGHT))).toMatch(/^05 \S+ 2026$/);
+    });
+});
+
+// The drawdown card's axis tick and tooltip title, as it builds them from a
+// /history point. The raw stamp used to reach both.
+describe('a daily /history stamp on a chart axis and in a tooltip', () => {
+    it('reads `05 Aug` on the axis and `05 Aug 2026` in the tooltip', () => {
+        const tick = formatCalendarDayMonth(chartDay(DAILY_UTC_MIDNIGHT));
+        const title = formatCalendarDate(chartDay(DAILY_UTC_MIDNIGHT));
+        expect(tick).toMatch(/^05 \S+$/);
+        expect(title).toMatch(/^05 \S+ 2026$/);
+        for (const out of [tick, title]) expect(out).not.toMatch(/\d{4}-\d{2}|T00:00/);
     });
 });
 

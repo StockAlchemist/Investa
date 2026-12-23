@@ -402,6 +402,11 @@ def update_transaction(
             raise HTTPException(status_code=500, detail="Database connection failed")
 
         tx_data = transaction.model_dump(by_alias=True)
+        # A client that does not know the Tags column (the native app's edit
+        # form) sends no key for it; writing the model's default None would
+        # erase the row's tags. An explicit null still clears them.
+        if "Tags" not in transaction.model_fields_set:
+            tx_data.pop("Tags", None)
         tx_data["user_id"] = current_user.id
 
         success = update_transaction_in_db(conn, transaction_id, tx_data)

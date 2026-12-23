@@ -1415,7 +1415,7 @@ private struct ContributorRow: View {
                             .appFont((large ? AppFont.callout : AppFont.caption).weight(.bold)).monospacedDigit()
                             .lineLimit(1).minimumScaleFactor(0.7)
                     }.foregroundStyle(tone)
-                    Text(stock.sector).appFont(.system(size: 10)).foregroundStyle(Color(hex: 0x259A91)).textCase(.uppercase).lineLimit(1)
+                    Text(stock.sector).appFont(.system(size: 10)).foregroundStyle(.dataTeal).textCase(.uppercase).lineLimit(1)
                 }
             }
             .padding(.vertical, large ? 8 : 4).padding(.horizontal, large ? 12 : 4)

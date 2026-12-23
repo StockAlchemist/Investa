@@ -363,4 +363,121 @@ final class ModelDecodingTests: XCTestCase {
         let stock = #"{"current_price": 1.0, "valuation_status": "ok"}"#.data(using: .utf8)!
         XCTAssertNil(try JSONDecoder().decode(IntrinsicValueResponse.self, from: stock).fundProxy)
     }
+
+    // MARK: Transactions
+
+    /// The edit form has no Tags field, so what it sends back is what it was
+    /// given: a row's tags must survive decode -> edit -> encode, and a row
+    /// without any must send no `Tags` key (the backend then leaves the column).
+    func testTransactionCarriesItsTagsThroughAnEdit() throws {
+        let json = """
+        {"id": 7, "Date": "2026-01-02", "Type": "Buy", "Symbol": "AAPL", "Quantity": 3,
+         "Price/Share": 100.0, "Total Amount": 300.0, "Commission": 0.0, "Account": "IBKR",
+         "Local Currency": "USD", "Note": null, "Tags": "core,growth"}
+        """.data(using: .utf8)!
+        let fetched = try JSONDecoder().decode(Transaction.self, from: json)
+        XCTAssertEqual(fetched.tags, "core,growth")
+
+        // What `TransactionEditView.submit` builds.
+        let edited = Transaction(
+            id: fetched.id, date: fetched.date, account: fetched.account, symbol: fetched.symbol,
+            type: fetched.type, quantity: fetched.quantity, pricePerShare: fetched.pricePerShare,
+            commission: fetched.commission, totalAmount: fetched.totalAmount,
+            localCurrency: fetched.localCurrency, note: "edited", tags: fetched.tags
+        )
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(edited)) as? [String: Any])
+        XCTAssertEqual(sent["Tags"] as? String, "core,growth")
+        XCTAssertEqual(sent["Note"] as? String, "edited")
+
+        let untagged = Transaction(
+            date: "2026-01-02", account: "IBKR", symbol: "AAPL", type: "Buy", quantity: 1,
+            pricePerShare: 1, commission: 0, totalAmount: 1, localCurrency: "USD"
+        )
+        let bare = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(untagged)) as? [String: Any])
+        XCTAssertNil(bare["Tags"], "an absent tag must not be sent as null, which would clear the column")
+    }
+
+    // MARK: Stock detail scope
+
+    /// The stock detail reads the user's position through the global account
+    /// selection, as the web's does; with nothing selected it sends no filter.
+    @MainActor
+    func testStockDetailScopesItsPositionCallsByAccount() {
+        let scoped = StockDetailViewModel(symbol: "AAPL", currency: "THB", accounts: ["IBKR", "SET"])
+        XCTAssertEqual(scoped.positionScopeQuery, [
+            URLQueryItem(name: "currency", value: "THB"),
+            URLQueryItem(name: "accounts", value: "IBKR"),
+            URLQueryItem(name: "accounts", value: "SET"),
+        ])
+        let whole = StockDetailViewModel(symbol: "AAPL", currency: "USD")
+        XCTAssertEqual(whole.positionScopeQuery, [URLQueryItem(name: "currency", value: "USD")])
+    }
+}
+
+/// Figures and labels the native app must write the way the web app does.
+final class ClientParityTests: XCTestCase {
+
+    /// A fund holding is counted in fractional units; two places rounds them away.
+    func testShareCountsKeepFourPlacesAndDropTrailingZeros() {
+        XCTAssertEqual(Fmt.shares(350), "350")
+        XCTAssertEqual(Fmt.shares(0.5), "0.5")
+        XCTAssertTrue(Fmt.shares(1234.5678).hasSuffix("5678"), Fmt.shares(1234.5678))
+    }
+
+    /// A compact figure keeps its currency symbol at every size.
+    func testCompactCurrencyCarriesItsSymbol() {
+        XCTAssertEqual(Fmt.compact(12_340, code: "THB"), "฿12.34K")
+        XCTAssertEqual(Fmt.compact(-2_500_000, code: "USD"), "-$2.5M")
+        XCTAssertEqual(Fmt.compact(950, code: "USD"), "$950")
+    }
+
+    /// A change travels with its sign; a level (yield, weight) carries none.
+    func testHoldingPercentIsSignedOnlyForAChange() {
+        XCTAssertEqual(HoldingsTableView.pctString(2.25, signed: true), "+2.25%")
+        XCTAssertEqual(HoldingsTableView.pctString(-1.5, signed: true), "-1.50%")
+        XCTAssertEqual(HoldingsTableView.pctString(3.1), "3.10%")
+        XCTAssertEqual(HoldingsTableView.pctString(-1.5), "-1.50%")
+        XCTAssertEqual(HoldingsTableView.pctString(nil, signed: true), "—")
+    }
+
+    /// Up to a year the axis drops the year, never the day; past that a tick is
+    /// a month of a year. `yyyy` alone printed one label five times on a 3M chart.
+    func testPerformanceAxisNamesTheDayOrTheMonthNeverOnlyTheYear() throws {
+        let aug = try XCTUnwrap(MarketTime.calendarDay("2026-08-05"))
+        for period in [Period.oneMonth, .threeMonths, .sixMonths, .ytd, .oneYear] {
+            XCTAssertEqual(PerformanceChartView.xAxisLabel(for: aug, period: period), "05 Aug", period.rawValue)
+        }
+        for period in [Period.threeYears, .fiveYears, .tenYears, .all, .custom] {
+            XCTAssertEqual(PerformanceChartView.xAxisLabel(for: aug, period: period), "Aug 2026", period.rawValue)
+        }
+    }
+
+    func testPerformanceViewPickerReadsAsTheWebs() {
+        XCTAssertEqual(PerformanceView.allCases.map(\.rawValue), ["Return %", "Value", "Drawdown"])
+    }
+
+    /// The exempt threshold is stored in the account's currency and the balance
+    /// is shown in the display currency: a ฿3,500 threshold is $100 at 35 THB/USD.
+    func testCashYieldConvertsTheThresholdBeforeSubtractingIt() {
+        let interest = CashYieldSettingsView.estimatedInterest(
+            balance: 1_000, threshold: 3_500, fxRate: 1.0 / 35.0, ratePct: 2)
+        XCTAssertEqual(interest, 18, accuracy: 1e-9)
+        // Same currency on both sides: no rate, nothing to convert.
+        XCTAssertEqual(CashYieldSettingsView.estimatedInterest(
+            balance: 1_000, threshold: 400, fxRate: nil, ratePct: 5), 30, accuracy: 1e-9)
+        XCTAssertEqual(CashYieldSettingsView.estimatedInterest(
+            balance: 100, threshold: 400, fxRate: 1, ratePct: 5), 0)
+    }
+
+    /// A screen prints only what nothing else reports: the client already
+    /// raises a toast for a dead connection and a 5xx, and a 401 ends the session.
+    func testAScreenPrintsOnlyTheFailuresTheClientDidNotAnnounce() {
+        XCTAssertEqual(APIError.screenMessage(for: APIError.http(status: 404, detail: "Symbol not found")), "Symbol not found")
+        XCTAssertEqual(APIError.screenMessage(for: APIError.http(status: 422, detail: nil)), "Request failed (HTTP 422).")
+        XCTAssertNotNil(APIError.screenMessage(for: APIError.decoding(underlying: URLError(.cannotParseResponse))))
+        XCTAssertNil(APIError.screenMessage(for: APIError.http(status: 503, detail: "down")))
+        XCTAssertNil(APIError.screenMessage(for: APIError.transport(underlying: URLError(.timedOut))))
+        XCTAssertNil(APIError.screenMessage(for: APIError.unauthorized))
+        XCTAssertNil(APIError.screenMessage(for: CancellationError()))
+    }
 }

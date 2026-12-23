@@ -29,15 +29,15 @@ function KpiTile({ label, value, sub, tone = 'neutral', icon: Icon }: KpiTilePro
     // single-row flex strip item with vertical dividers (handled on the parent).
     return (
         <div className="min-w-0 px-1 py-1.5 xl:flex-1 xl:min-w-[120px] xl:px-4 xl:py-3 xl:first:pl-0 xl:last:pr-0">
-            <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.06em] text-muted-foreground/80 font-semibold mb-1.5">
+            <div className="flex items-center gap-1.5 text-xs leading-4 text-muted-foreground mb-1 whitespace-nowrap">
                 {Icon && <Icon className="w-3 h-3 shrink-0" />}
                 <span className="truncate">{label}</span>
             </div>
-            <div className={cn('text-lg sm:text-2xl font-bold tabular-nums leading-none truncate', toneClass)}>
+            <div className={cn('text-lg sm:text-2xl font-bold tabular-nums leading-none whitespace-nowrap', toneClass)}>
                 {value}
             </div>
             {sub && (
-                <div className="text-[11px] text-muted-foreground/80 mt-1.5 leading-tight truncate">
+                <div className="text-[11px] text-muted-foreground/80 mt-1.5 leading-tight whitespace-nowrap">
                     {sub}
                 </div>
             )}
@@ -94,7 +94,7 @@ export default function CapitalGainsKpiStrip({ data, currency }: CapitalGainsKpi
             <div className="metric-card p-4">
                 <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 lg:grid-cols-4 xl:flex xl:gap-0 xl:divide-x xl:divide-border/60">
                     <KpiTile
-                        label="Total Realized"
+                        label="Total realized"
                         value={fmt(m.totalGain)}
                         sub={m.returnPct != null
                             ? <span className={m.returnPct >= 0 ? 'text-up' : 'text-down'}>
@@ -105,21 +105,21 @@ export default function CapitalGainsKpiStrip({ data, currency }: CapitalGainsKpi
                         icon={CircleDollarSign}
                     />
                     <KpiTile
-                        label="Win Rate"
+                        label="Win rate"
                         value={m.winRate != null ? `${m.winRate.toFixed(0)}%` : '–'}
                         sub={`${m.wins} W · ${m.losses} L${m.breakeven ? ` · ${m.breakeven} flat` : ''}`}
                         tone={(m.winRate ?? 0) >= 50 ? 'pos' : 'warn'}
                         icon={Target}
                     />
                     <KpiTile
-                        label="Avg Win"
+                        label="Avg win"
                         value={m.avgWin != null ? fmt(m.avgWin) : '–'}
                         sub="per winning sale"
                         tone="pos"
                         icon={TrendingUp}
                     />
                     <KpiTile
-                        label="Avg Loss"
+                        label="Avg loss"
                         value={m.avgLoss != null ? fmt(m.avgLoss) : '–'}
                         sub="per losing sale"
                         tone="neg"
@@ -138,7 +138,7 @@ export default function CapitalGainsKpiStrip({ data, currency }: CapitalGainsKpi
                         icon={ArrowUpRight}
                     />
                     <KpiTile
-                        label="Cost Basis"
+                        label="Cost basis"
                         value={fmt(m.totalCost)}
                         sub="of sold lots"
                         icon={Scale}
@@ -154,7 +154,7 @@ export default function CapitalGainsKpiStrip({ data, currency }: CapitalGainsKpi
                             <div className="flex items-center gap-2">
                                 <TrendingUp className="w-4 h-4 text-up" />
                                 <div>
-                                    <div className="text-[11px] uppercase tracking-[0.06em] text-muted-foreground/70 font-semibold">Biggest Win</div>
+                                    <div className="text-xs leading-4 text-muted-foreground whitespace-nowrap">Biggest win</div>
                                     <button
                                         type="button"
                                         onClick={() => openStockDetail(m.biggestWin!.symbol, currency)}
@@ -175,7 +175,7 @@ export default function CapitalGainsKpiStrip({ data, currency }: CapitalGainsKpi
                             <div className="flex items-center gap-2">
                                 <TrendingDown className="w-4 h-4 text-down" />
                                 <div>
-                                    <div className="text-[11px] uppercase tracking-[0.06em] text-muted-foreground/70 font-semibold">Biggest Loss</div>
+                                    <div className="text-xs leading-4 text-muted-foreground whitespace-nowrap">Biggest loss</div>
                                     <button
                                         type="button"
                                         onClick={() => openStockDetail(m.biggestLoss!.symbol, currency)}

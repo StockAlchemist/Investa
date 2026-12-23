@@ -13,14 +13,14 @@ import { formatAiReviewWeight, useAiReviewWeight } from '@/lib/ai_review_weight'
 export default function AiReviewWeightPicker() {
     const [weight, setWeight] = useAiReviewWeight();
     return (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span
                 className="text-xs font-medium text-muted-foreground whitespace-nowrap"
                 title="Share of the final score given to the AI review of moat, financial strength, predictability and growth"
             >
                 AI review
             </span>
-            <div role="radiogroup" aria-label="AI review weight" className="segmented h-8">
+            <div role="radiogroup" aria-label="AI review weight" className="segmented segmented-compact h-8">
                 {AI_REVIEW_WEIGHT_PRESETS.map((preset) => (
                     <button
                         key={preset}

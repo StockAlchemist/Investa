@@ -44,14 +44,14 @@ struct LoginView: View {
                     if auth.isSubmitting {
                         ProgressView().controlSize(.small)
                     } else {
-                        Text(isRegistering ? "Create Account" : "Log In").frame(maxWidth: .infinity)
+                        Text(isRegistering ? "Register" : "Login").frame(maxWidth: .infinity)
                     }
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .disabled(!canSubmit)
 
-                Button(isRegistering ? "Have an account? Log in" : "Create an account") {
+                Button(isRegistering ? "Already have an account? Login" : "Don't have an account? Register") {
                     auth.errorMessage = nil
                     isRegistering.toggle()
                 }
@@ -59,7 +59,12 @@ struct LoginView: View {
                 .appFont(.callout)
                 .foregroundStyle(.tint)
             }
-            .frame(width: 280)
+            // A cap, not a demand: with the card's inset a pinned 280 would ask
+            // for more than a narrow phone offers.
+            .frame(maxWidth: 280)
+            // The Ledger form: a white card with a hairline on the paper ground.
+            .padding(24)
+            .card()
 
             Button {
                 serverURL = APIConfig.baseURL
@@ -72,6 +77,8 @@ struct LoginView: View {
             .foregroundStyle(.secondary)
         }
         .padding(40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.paper)
         .macMinSize(width: 420, height: 460)
         .sheet(isPresented: $showingServerSettings) {
             serverSettingsSheet

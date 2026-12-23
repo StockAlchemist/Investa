@@ -140,7 +140,7 @@ export const AccountsTab: React.FC<AccountsTabProps> = ({
                                     <span className="font-bold tabular-nums">{curr}</span>
                                     <button
                                         onClick={() => removeCurrency(curr)}
-                                        className="opacity-40 group-hover:opacity-100 text-down hover:text-down transition-opacity cursor-pointer"
+                                        className="tap-target relative opacity-40 group-hover:opacity-100 text-down hover:text-down transition-opacity cursor-pointer"
                                         aria-label={`Remove ${curr}`}
                                     >
                                         <Trash2 className="w-3.5 h-3.5" />

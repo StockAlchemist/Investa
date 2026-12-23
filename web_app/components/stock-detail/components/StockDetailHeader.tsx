@@ -43,10 +43,10 @@ export const StockDetailHeader: React.FC<StockDetailHeaderProps> = ({
                             </div>
                         )}
                     </div>
-                    <p className="text-muted-foreground flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm">
+                    <p className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 sm:gap-x-2 text-xs sm:text-sm">
                         <span className="font-medium text-ink-2">{fundamentals?.sector}</span>
                         <span className="text-border">•</span>
-                        <span className="truncate max-w-[120px] sm:max-w-none">{fundamentals?.industry}</span>
+                        <span>{fundamentals?.industry}</span>
                     </p>
                 </div>
             </div>

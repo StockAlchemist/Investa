@@ -410,6 +410,7 @@ struct TransactionEditView: View {
             splitRatio: isSplit ? Double(splitRatio) : nil,
             note: note.isEmpty ? nil : note,
             toAccount: isTransfer ? toAccount : nil,
+            tags: existing?.tags,
             autoAddCash: canAutoAddCash ? autoAddCash : nil
         )
         Task {

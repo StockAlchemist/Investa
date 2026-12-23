@@ -2075,7 +2075,7 @@ struct ValuationModelCard<Details: View>: View {
             Text("Def: \(Fmt.currency(defVal, code: nativeCur)) (\(Fmt.percent(diff, includeSign: true)))")
                 .appFont(.system(size: 10, weight: .bold))
                 .foregroundStyle(diff >= 0 ? Color.up : Color.down)
-                .lineLimit(1)
+                .lineLimit(1).minimumScaleFactor(0.7)
         }
     }
 
@@ -2619,6 +2619,9 @@ struct HistogramChartView: View {
                             .appFont(.system(size: 9))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
+                            // An axis label is offered its tick's slot, not
+                            // its string's width: without this it ellipsises.
+                            .fixedSize()
                     }
                 }
             }

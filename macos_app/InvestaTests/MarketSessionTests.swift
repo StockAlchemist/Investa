@@ -105,4 +105,40 @@ final class SessionChartTests: XCTestCase {
         XCTAssertEqual(PerformancePoint.withLiveDailyPoint(series, liveValue: nil, today: "2026-12-08").count, 2)
         XCTAssertEqual(PerformancePoint.withLiveDailyPoint(series, liveValue: 500, today: "2026-12-08").count, 2)
     }
+
+    /// `/history` stamps a daily point at UTC midnight, so the stamp always
+    /// carries a clock time. The bare dates above are not what the API sends.
+    func testTheLiveValueEndsADailySeriesInTheHistoryPayloadShape() {
+        let series = [
+            PerformancePoint(date: "2026-12-04T00:00:00+00:00", value: 100, twr: 0, drawdown: 0),
+            PerformancePoint(date: "2026-12-07T00:00:00+00:00", value: 110, twr: 10, drawdown: 0),
+        ]
+        // Pre-market: today is a new point.
+        let added = PerformancePoint.withLiveDailyPoint(series, liveValue: 121, today: "2026-12-08")
+        XCTAssertEqual(added.count, 3)
+        XCTAssertEqual(added.last?.date, "2026-12-08")
+        XCTAssertEqual(added.last?.value, 121)
+        XCTAssertEqual(added.last?.twr ?? 0, 21, accuracy: 1e-9)
+        XCTAssertNotNil(added.last?.parsedDate)
+
+        // After hours: today's close is replaced, its stamp kept.
+        let withToday = series + [PerformancePoint(date: "2026-12-08T00:00:00+00:00", value: 121, twr: 21, drawdown: 0)]
+        let replaced = PerformancePoint.withLiveDailyPoint(withToday, liveValue: 99, today: "2026-12-08")
+        XCTAssertEqual(replaced.count, 3)
+        XCTAssertEqual(replaced.last?.date, "2026-12-08T00:00:00+00:00")
+        XCTAssertEqual(replaced.last?.value, 99)
+        XCTAssertEqual(replaced.last?.twr ?? 0, -1, accuracy: 1e-9)
+    }
+
+    func testAnIntradaySeriesIsLeftAlone() {
+        for stamp in ["2026-12-08T15:30:00-05:00", "2026-12-08T20:30:00+00:00", "2026-12-08 20:30:00"] {
+            let series = [
+                PerformancePoint(date: "2026-12-07T00:00:00+00:00", value: 110, twr: 10, drawdown: 0),
+                PerformancePoint(date: stamp, value: 112, twr: 12, drawdown: 0),
+            ]
+            let out = PerformancePoint.withLiveDailyPoint(series, liveValue: 121, today: "2026-12-08")
+            XCTAssertEqual(out.count, 2, stamp)
+            XCTAssertEqual(out.last?.value, 112, stamp)
+        }
+    }
 }

@@ -68,6 +68,8 @@ export default function TransactionsTable({ transactions = [], currency = 'USD',
         setPageSize,
         viewMode,
         setViewMode,
+        showInternalCash,
+        setShowInternalCash,
         resetFilters,
         hasActiveFilters,
         uniqueAccounts,
@@ -130,7 +132,7 @@ export default function TransactionsTable({ transactions = [], currency = 'USD',
             alert("Cannot delete transaction without ID");
             return;
         }
-        if (window.confirm(`Are you sure you want to delete transaction ${tx.Symbol} on ${formatCalendarDate(tx.Date)}?`)) {
+        if (window.confirm(`Delete transaction?\n\n${tx.Type} ${tx.Symbol} on ${formatCalendarDate(tx.Date)} will be removed.`)) {
             try {
                 await deleteTransaction(tx.id);
                 invalidateTransactionQueries();
@@ -306,6 +308,8 @@ export default function TransactionsTable({ transactions = [], currency = 'USD',
                 hasActiveFilters={hasActiveFilters}
                 viewMode={viewMode}
                 setViewMode={setViewMode}
+                showInternalCash={showInternalCash}
+                setShowInternalCash={setShowInternalCash}
                 onOpenAddModal={handleAdd}
                 onOpenImportModal={() => fileInputRef.current?.click()}
                 importAccount={importAccount}

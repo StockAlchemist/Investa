@@ -98,7 +98,7 @@ export function MetricCard({
                 <p className="text-xs leading-4 text-muted-foreground min-w-0 line-clamp-2">{title}</p>
                 {explanation && <button type="button" aria-label={`Explain ${title}`} aria-expanded={showHelp}
                     onClick={event => { event.stopPropagation(); setShowHelp(value => !value); }}
-                    className="rounded-full px-1 text-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">?</button>}
+                    className="tap-target relative rounded-full px-1 text-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">?</button>}
                 {isRefreshing && (
                     <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-muted-foreground" />
                 )}

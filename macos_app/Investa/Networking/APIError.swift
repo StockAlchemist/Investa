@@ -26,4 +26,24 @@ enum APIError: LocalizedError {
             return "The server address is invalid."
         }
     }
+
+    /// True when the user has already been told: `APIClient` raises a toast
+    /// for a connection failure and for a 5xx, and a 401 ends the session with
+    /// its own message. A screen that printed these as well would say them twice.
+    var isAnnouncedByClient: Bool {
+        switch self {
+        case .unauthorized, .transport: return true
+        case .http(let status, _): return status >= 500 || status < 0
+        case .decoding, .invalidURL: return false
+        }
+    }
+
+    /// What a screen prints for a failed load: the reason nothing else reports
+    /// (a 4xx with the server's own message, an unreadable body), and nil for a
+    /// failure that is already announced or for a load that was only cancelled.
+    static func screenMessage(for error: Error) -> String? {
+        if error is CancellationError { return nil }
+        guard let apiError = error as? APIError else { return error.localizedDescription }
+        return apiError.isAnnouncedByClient ? nil : apiError.errorDescription
+    }
 }

@@ -55,8 +55,6 @@ enum InsightScope: Identifiable {
     var id: String { switch self { case .all: return "all"; case .kind(let k): return k.rawValue } }
 }
 
-private let insightDateFmt: DateFormatter = MarketTime.isoFormatter()
-
 private func isUnknownCategory(_ v: String?) -> Bool {
     guard let v else { return true }
     let s = v.trimmingCharacters(in: .whitespaces).uppercased()
@@ -291,7 +289,7 @@ struct InsightsDetailSheet: View {
                                 if let a = lot.account { Text(a).appFont(.caption2).foregroundStyle(.secondary) }
                             }.frame(maxWidth: .infinity, alignment: .leading)
                             Text(displayDate(lot.date)).foregroundStyle(.secondary).frame(width: 90, alignment: .leading)
-                            Text(Fmt.number(lot.quantity, fractionDigits: 0)).frame(width: 60, alignment: .trailing)
+                            Text(Fmt.shares(lot.quantity)).lineLimit(1).minimumScaleFactor(0.7).frame(width: 60, alignment: .trailing)
                             Text("+\(Fmt.currency(lot.gain, code: currency))").foregroundStyle(Color.up).fontWeight(.semibold)
                                 .frame(width: 90, alignment: .trailing)
                             Text("\(lot.daysRemaining)d").fontWeight(.bold).foregroundStyle(.warn).frame(width: 70, alignment: .trailing)
@@ -323,7 +321,7 @@ struct InsightsDetailSheet: View {
             HStack(alignment: .top) {
                 cardMetric("Acquired", displayDate(lot.date), align: .leading)
                 Spacer()
-                cardMetric("Qty", Fmt.number(lot.quantity, fractionDigits: 0), align: .trailing)
+                cardMetric("Qty", Fmt.shares(lot.quantity), align: .trailing)
                 Spacer()
                 cardMetric("Unrealized", "+\(Fmt.currency(lot.gain, code: currency))",
                            tint: Color.up, align: .trailing)
@@ -454,10 +452,10 @@ struct InsightsDetailSheet: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary, lineWidth: 1))
     }
 
-    private func displayDate(_ iso: String) -> String {
-        guard let d = insightDateFmt.date(from: String(iso.prefix(10))) else { return iso }
-        return MarketTime.formatted(d)
-    }
+    /// An acquisition date is a calendar day: parsed and printed in UTC, not
+    /// parsed at the device's midnight and printed in UTC, which lands a day
+    /// early for a reader east of it.
+    private func displayDate(_ iso: String) -> String { MarketTime.formatted(iso) }
 }
 
 // MARK: - Confirmed dividends sheet

@@ -95,7 +95,7 @@ struct AIView: View {
                 Text("AI-driven insights and recommendations for your portfolio.")
                     .appFont(.caption).foregroundStyle(.secondary)
                 if let gen = viewModel.review?.generatedAt, !gen.isEmpty {
-                    Label("Generated \(gen)", systemImage: "clock").appFont(.caption2).foregroundStyle(.secondary)
+                    Label("Generated \(MarketTime.formatted(gen))", systemImage: "clock").appFont(.caption2).foregroundStyle(.secondary)
                 }
             }
             if let o = overall {
@@ -124,7 +124,7 @@ struct AIView: View {
                 Text("AI-driven insights and recommendations for your portfolio.")
                     .appFont(.caption).foregroundStyle(.secondary)
                 if let gen = viewModel.review?.generatedAt, !gen.isEmpty {
-                    Label("Generated \(gen)", systemImage: "clock").appFont(.caption2).foregroundStyle(.secondary)
+                    Label("Generated \(MarketTime.formatted(gen))", systemImage: "clock").appFont(.caption2).foregroundStyle(.secondary)
                 }
             }
             Spacer()

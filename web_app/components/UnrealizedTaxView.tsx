@@ -262,7 +262,7 @@ function SummaryTile({
 
     return (
         <div className="metric-card p-4 relative overflow-hidden">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70 mb-1">{label}</p>
+            <p className="text-xs leading-4 text-muted-foreground mb-1 whitespace-nowrap">{label}</p>
             <div className="flex items-baseline gap-1.5">
                 <span className={cn('text-xl font-bold tabular-nums leading-none', colorClass)}>
                     {positive ? '+' : ''}{formatCurrency(value, currency)}

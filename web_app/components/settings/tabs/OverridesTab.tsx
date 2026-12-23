@@ -363,7 +363,9 @@ export const OverridesTab: React.FC<OverridesTabProps> = ({ settings, holdings }
                                                         </button>
                                                         <button
                                                             type="button"
-                                                            onClick={() => removeOverride(symbol)}
+                                                            onClick={() => {
+                                                                if (window.confirm(`Delete override?\n\nAre you sure you want to remove the manual override for ${symbol}?`)) removeOverride(symbol);
+                                                            }}
                                                             className="p-2 text-down hover:bg-down/12 rounded-lg transition-colors cursor-pointer"
                                                             title="Delete override"
                                                         >

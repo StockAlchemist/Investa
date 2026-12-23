@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { Trophy } from 'lucide-react';
 import { Dividend } from '../../lib/api';
 import { formatCurrency } from '../../lib/utils';
+import { incomeDay, incomeWindow } from '../../lib/income_window';
 import StockIcon from '../StockIcon';
 import WindowToggle, { IncomeWindow } from './WindowToggle';
 import { useStockModal } from '@/context/StockModalContext';
@@ -18,15 +19,13 @@ export default function TopPayers({ dividends, currency, limit = 10 }: TopPayers
     const { openStockDetail } = useStockModal();
 
     const rows = useMemo(() => {
-        const now = new Date();
-        const cutoff = new Date(now);
-        cutoff.setFullYear(now.getFullYear() - 1);
+        const win = incomeWindow();
 
         const bySymbol = new Map<string, { gross: number; tax: number; count: number }>();
         for (const div of dividends) {
             if (window === '12m') {
-                const d = new Date(div.Date);
-                if (isNaN(d.getTime()) || d < cutoff) continue;
+                const day = incomeDay(div.Date);
+                if (!day || !win.isTrailing12m(day)) continue;
             }
             const sym = div.Symbol;
             const cur = bySymbol.get(sym) ?? { gross: 0, tax: 0, count: 0 };

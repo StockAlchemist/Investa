@@ -39,7 +39,7 @@ struct ChartTooltipCard: View {
                     Spacer(minLength: 12)
                     Text(r.value).appFont(.caption.monospacedDigit().weight(.semibold))
                 }
-                .lineLimit(1)
+                .lineLimit(1).minimumScaleFactor(0.7)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)

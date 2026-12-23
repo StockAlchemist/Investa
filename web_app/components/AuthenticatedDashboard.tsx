@@ -736,7 +736,13 @@ export default function AuthenticatedDashboard() {
         );
 
       case 'watchlist':
-        return <Watchlist currency={currency} />;
+        return (
+          <div className="space-y-6">
+            {/* Below md the PageHeader title is hidden, so the screen names itself here. */}
+            <h1 className="md:hidden page-title text-[28px] leading-8 text-foreground">Watchlist</h1>
+            <Watchlist currency={currency} />
+          </div>
+        );
 
       case 'screener':
         return null;
@@ -754,17 +760,22 @@ export default function AuthenticatedDashboard() {
         return <TransactionsTable transactions={transactions} currency={currency} isLoading={transactionsQuery.isPending && !transactionsQuery.data} />;
 
       case 'markets':
-        return !indices ? (
-          <p className="text-muted-foreground text-sm">Market data unavailable.</p>
-        ) : (
-          <MarketsTab
-            indices={indices as unknown as Record<string, MarketIndex>}
-            onIndexClick={(idx) => { setIndexGraphFocus(idx.name ?? null); setIsIndexGraphModalOpen(true); }}
-            holdings={holdings}
-            currency={currency}
-            portfolioSymbols={holdings.map(h => h.Symbol).filter(Boolean)}
-            watchlistSymbols={(watchlistQuery.data || []).map((w) => w.Symbol).filter(Boolean)}
-          />
+        return (
+          <div className="space-y-6">
+            <h1 className="md:hidden page-title text-[28px] leading-8 text-foreground">Markets</h1>
+            {!indices ? (
+              <p className="text-muted-foreground text-sm">Market data unavailable.</p>
+            ) : (
+              <MarketsTab
+                indices={indices as unknown as Record<string, MarketIndex>}
+                onIndexClick={(idx) => { setIndexGraphFocus(idx.name ?? null); setIsIndexGraphModalOpen(true); }}
+                holdings={holdings}
+                currency={currency}
+                portfolioSymbols={holdings.map(h => h.Symbol).filter(Boolean)}
+                watchlistSymbols={(watchlistQuery.data || []).map((w) => w.Symbol).filter(Boolean)}
+              />
+            )}
+          </div>
         );
 
       case 'allocation':
@@ -809,6 +820,7 @@ export default function AuthenticatedDashboard() {
       case 'capital_gains':
         return (
           <div className="space-y-6">
+            <h1 className="md:hidden page-title text-[28px] leading-8 text-foreground">Capital Gains</h1>
             {activeVisible.includes('unrealizedTax') && (
               <UnrealizedTaxView holdings={holdings} currency={currency} />
             )}
@@ -825,6 +837,7 @@ export default function AuthenticatedDashboard() {
       case 'dividend':
         return (
           <div className="space-y-6">
+            <h1 className="md:hidden page-title text-[28px] leading-8 text-foreground">Income</h1>
             <DividendComponent
               data={dividendData}
               currency={currency}

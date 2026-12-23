@@ -316,7 +316,7 @@
     --down: 13.6 79.5% 40.2%;
     --down-tint: 15.0 75.0% 93.7%;
     --warn: 40.9 73.9% 45.1%;
-    --warn-ink: 36.1 100.0% 27.1%;
+    --warn-ink: 38.2 100.0% 30.2%;
     --warn-tint: 40.6 81.0% 91.8%;
     
     --radius: 0.5rem;
@@ -485,6 +485,8 @@
   color: hsl(var(--ink-2));
   transition: background-color 0.15s ease, color 0.15s ease;
 }
+/* Seven or more short segments (the AI-review weights) on a phone-wide row. */
+.segmented-compact > button { padding: 0 6px; }
 .segmented > button:hover { color: hsl(var(--foreground)); }
 .segmented > button[aria-checked="true"],
 .segmented > button[aria-pressed="true"],
@@ -499,6 +501,20 @@
 .dark .segmented > button[data-state="on"] {
   background: hsl(var(--input));
   box-shadow: none;
+}
+
+/* Touch: a finger needs more than the 26px a segment has under a pointer.
+   The compact control keeps its width so seven segments still fit a phone. */
+@media (pointer: coarse) {
+  .segmented { min-height: 40px; }
+  .segmented:not(.segmented-compact) > button { min-width: 40px; }
+  /* A small icon button keeps its glyph where it is and grows its hit area.
+     The button must be positioned (relative or absolute) for this to anchor. */
+  .tap-target::before {
+    content: '';
+    position: absolute;
+    inset: -11px;
+  }
 }
 
 /* Select trigger — the one shape for "pick from a list" in a toolbar

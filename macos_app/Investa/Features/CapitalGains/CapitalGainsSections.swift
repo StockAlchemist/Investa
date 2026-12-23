@@ -12,10 +12,8 @@ private func cgShortDay(_ iso: String) -> String {
 }
 
 private func cgCompact(_ v: Double, _ code: String) -> String {
-    let a = abs(v)
-    if a >= 1_000_000 { return String(format: "%@%.2fM", v < 0 ? "-" : "", a / 1_000_000) }
-    if a >= 10_000 { return String(format: "%@%.1fK", v < 0 ? "-" : "", a / 1_000) }
-    return Fmt.currency(v, code: code)
+    // The currency symbol stays on at every size, as on the web's tiles.
+    Fmt.compact(v, code: code)
 }
 
 private struct CGSection<Content: View>: View {
@@ -115,7 +113,7 @@ struct UnrealizedTaxSection: View {
 
     private func summaryTile(_ label: String, _ value: Double, _ sub: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).appFont(.caption2.weight(.bold)).foregroundStyle(.secondary).textCase(.uppercase)
+            KpiLabel(title: label)
             HStack(spacing: 4) {
                 Text("\(value >= 0 ? "+" : "")\(Fmt.currency(value, code: currency))")
                     .appFont(.title3.bold()).foregroundStyle(value >= 0 ? .up : .down)
@@ -162,7 +160,7 @@ struct UnrealizedTaxSection: View {
                             HStack(spacing: 0) {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text("Qty").appFont(.caption).foregroundStyle(.secondary)
-                                    Text(Fmt.number(c.qty)).appFont(.caption.bold()).lineLimit(1)
+                                    Text(Fmt.shares(c.qty)).appFont(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text("Cost").appFont(.caption).foregroundStyle(.secondary)
@@ -201,7 +199,7 @@ struct UnrealizedTaxSection: View {
                             }
                             .gridColumnAlignment(.leading)
                             Text(MarketTime.formatted(c.date)).foregroundStyle(.secondary).gridColumnAlignment(.leading)
-                            Text(Fmt.number(c.qty)); Text(Fmt.currency(c.cost, code: currency)).foregroundStyle(.secondary)
+                            Text(Fmt.shares(c.qty)); Text(Fmt.currency(c.cost, code: currency)).foregroundStyle(.secondary)
                             Text(Fmt.currency(c.value, code: currency))
                             Text("\(Fmt.currency(c.gain, code: currency)) (\(String(format: "%.1f", c.gainPct))%)").foregroundStyle(.down).fontWeight(.bold)
                             termBadge(c.isLT).gridColumnAlignment(.leading)
@@ -253,10 +251,10 @@ struct UnrealizedTaxSection: View {
                     }
                     HStack(spacing: 6) {
                         Text("acquired \(cgShortDay(c.date))")
-                            .foregroundStyle(.secondary).lineLimit(1)
+                            .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                         if let acc = c.account, !acc.isEmpty {
                             Text("· \(acc)").foregroundStyle(.tertiary)
-                                .lineLimit(1).layoutPriority(-1)
+                                .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(-1)
                         }
                         Spacer(minLength: 8)
                         countdownBadge(c.daysToLong)
@@ -275,7 +273,7 @@ struct UnrealizedTaxSection: View {
     private func countdownBadge(_ days: Int) -> some View {
         Text("\(days)d")
             .appFont(.caption2.weight(.bold)).monospacedDigit()
-            .lineLimit(1)
+            .lineLimit(1).minimumScaleFactor(0.7)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(Color.warn.opacity(0.15), in: Capsule())
             .foregroundStyle(.warn)
@@ -318,29 +316,29 @@ struct CapitalGainsKpiStrip: View {
         // Reused for iPad (regular width) and macOS — Total Realized stays inside
         // the balanced grid with the compact 1.10M value.
         let sevenTileRow = KpiRow(count: 7, minTileWidth: 140) {
-            tile("Total Realized", cgCompact(totalGain, currency), returnSub, totalTone)
-            tile("Win Rate", winRate.map { String(format: "%.0f%%", $0) } ?? "–",
+            tile("Total realized", cgCompact(totalGain, currency), returnSub, totalTone)
+            tile("Win rate", winRate.map { String(format: "%.0f%%", $0) } ?? "–",
                  "\(wins) W · \(losses) L\(flat > 0 ? " · \(flat) flat" : "")", (winRate ?? 0) >= 50 ? .up : .warn)
-            tile("Avg Win", wins > 0 ? cgCompact(winSum / Double(wins), currency) : "–", "per winning sale", .up)
-            tile("Avg Loss", losses > 0 ? cgCompact(lossSum / Double(losses), currency) : "–", "per losing sale", .down)
+            tile("Avg win", wins > 0 ? cgCompact(winSum / Double(wins), currency) : "–", "per winning sale", .up)
+            tile("Avg loss", losses > 0 ? cgCompact(lossSum / Double(losses), currency) : "–", "per losing sale", .down)
             tile("Sales", "\(gains.count)", "closing lots", .primary)
             tile("Proceeds", cgCompact(proceeds, currency), "gross sold", .primary)
-            tile("Cost Basis", cgCompact(cost, currency), "of sold lots", .primary)
+            tile("Cost basis", cgCompact(cost, currency), "of sold lots", .primary)
         }
         return VStack(spacing: 12) {
             #if os(iOS)
             if hSize == .compact {
                 // iPhone: Total Realized spans the full width and shows the exact
                 // amount (two decimals) rather than the compact 1.10M form.
-                tile("Total Realized", Fmt.currency(totalGain, code: currency), returnSub, totalTone)
+                tile("Total realized", Fmt.currency(totalGain, code: currency), returnSub, totalTone)
                 KpiRow(count: 6, minTileWidth: 140) {
-                    tile("Win Rate", winRate.map { String(format: "%.0f%%", $0) } ?? "–",
+                    tile("Win rate", winRate.map { String(format: "%.0f%%", $0) } ?? "–",
                          "\(wins) W · \(losses) L\(flat > 0 ? " · \(flat) flat" : "")", (winRate ?? 0) >= 50 ? .up : .warn)
-                    tile("Avg Win", wins > 0 ? cgCompact(winSum / Double(wins), currency) : "–", "per winning sale", .up)
-                    tile("Avg Loss", losses > 0 ? cgCompact(lossSum / Double(losses), currency) : "–", "per losing sale", .down)
+                    tile("Avg win", wins > 0 ? cgCompact(winSum / Double(wins), currency) : "–", "per winning sale", .up)
+                    tile("Avg loss", losses > 0 ? cgCompact(lossSum / Double(losses), currency) : "–", "per losing sale", .down)
                     tile("Sales", "\(gains.count)", "closing lots", .primary)
                     tile("Proceeds", cgCompact(proceeds, currency), "gross sold", .primary)
-                    tile("Cost Basis", cgCompact(cost, currency), "of sold lots", .primary)
+                    tile("Cost basis", cgCompact(cost, currency), "of sold lots", .primary)
                 }
             } else {
                 sevenTileRow
@@ -351,13 +349,13 @@ struct CapitalGainsKpiStrip: View {
             if biggestWin != nil || biggestLoss != nil {
                 #if os(iOS)
                 VStack(spacing: 12) {
-                    if let w = biggestWin { callout("Biggest Win", w, .up, "+") }
-                    if let l = biggestLoss { callout("Biggest Loss", l, .down, "") }
+                    if let w = biggestWin { callout("Biggest win", w, .up, "+") }
+                    if let l = biggestLoss { callout("Biggest loss", l, .down, "") }
                 }
                 #else
                 HStack(spacing: 12) {
-                    if let w = biggestWin { callout("Biggest Win", w, .up, "+") }
-                    if let l = biggestLoss { callout("Biggest Loss", l, .down, "") }
+                    if let w = biggestWin { callout("Biggest win", w, .up, "+") }
+                    if let l = biggestLoss { callout("Biggest loss", l, .down, "") }
                 }
                 #endif
             }
@@ -365,9 +363,9 @@ struct CapitalGainsKpiStrip: View {
     }
     private func tile(_ label: String, _ value: String, _ sub: String, _ tone: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).appFont(.caption2).foregroundStyle(.secondary).textCase(.uppercase)
-            Text(value).appFont(.title3.bold()).foregroundStyle(tone).lineLimit(1)
-            Text(sub).appFont(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            KpiLabel(title: label)
+            Text(value).appFont(.title3.bold()).foregroundStyle(tone).lineLimit(1).minimumScaleFactor(0.7)
+            Text(sub).appFont(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
         }
         .gridTile(alignment: .leading)
         .padding(12).background(.background.secondary, in: RoundedRectangle(cornerRadius: 10))
@@ -377,14 +375,14 @@ struct CapitalGainsKpiStrip: View {
         HStack {
             Image(systemName: tone == .up ? "chart.line.uptrend.xyaxis" : "chart.line.downtrend.xyaxis").foregroundStyle(tone)
             VStack(alignment: .leading, spacing: 1) {
-                Text(label).appFont(.caption2.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+                KpiLabel(title: label)
                 Button {
                     appState.openStock(v.0)
                 } label: {
                     Text(v.0).fontWeight(.bold).foregroundStyle(.brand)
                 }
                 .buttonStyle(.plain)
-                Text(v.1).appFont(.caption2).foregroundStyle(.secondary)
+                Text(MarketTime.formatted(v.1)).appFont(.caption2).foregroundStyle(.secondary)
             }
             Spacer()
             Text("\(prefix)\(Fmt.currency(v.2, code: currency))").appFont(.title3.bold()).foregroundStyle(tone)
@@ -468,14 +466,13 @@ struct AnnualRealizedGainsCard: View {
         .readingContainerWidth { width = $0 }
     }
 
-    /// Bar color matching the web: emerald for gains / red for losses, a darker
-    /// shade for the selected year, and a muted fill for the faded (unselected)
-    /// years when a filter is active.
+    /// Bar color matching the web: emerald for gains / red for losses, and a
+    /// muted fill for the faded (unselected) years when a filter is active.
+    /// The adaptive tokens, so the bars follow dark mode.
     private func barColor(_ year: String, _ gain: Double) -> Color {
         let selected = selectedYear == year
         if selectedYear != nil && !selected { return Color.secondary.opacity(0.25) }
-        if gain >= 0 { return selected ? Color(hex: 0x1F9D6C) : Color(hex: 0x1F9D6C) }
-        return selected ? Color(hex: 0xD2491F) : Color(hex: 0xD2491F)
+        return gain >= 0 ? .brandEmerald : .brandRose
     }
 
     /// Compact currency axis label: 1M / 500K / 0 / -500K (matches the web's
@@ -572,7 +569,7 @@ struct RealizedGainsTable: View {
                     }
                     TableColumn("Account", value: \.account) { Text($0.account).appFont(.caption).foregroundStyle(.secondary) }
                     TableColumn("Type", value: \.type) { Text($0.type).appFont(.caption).foregroundStyle(.secondary) }
-                    TableColumn("Qty", value: \.quantity) { Text(Fmt.number($0.quantity)).monospacedDigit() }
+                    TableColumn("Qty", value: \.quantity) { Text(Fmt.shares($0.quantity)).monospacedDigit() }
                     TableColumn("Proceeds", value: \.proceeds) { Text(Fmt.currency($0.proceeds, code: currency)).monospacedDigit() }
                     TableColumn("Cost Basis", value: \.cost) { Text(Fmt.currency($0.cost, code: currency)).monospacedDigit() }
                     TableColumn("Realized Gain", value: \.gain) { r in
@@ -618,7 +615,7 @@ struct RealizedGainsTable: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Gain").appFont(.caption).foregroundStyle(.secondary)
-                    Text(Fmt.percent(r.gainPct, includeSign: true)).appFont(.caption.bold()).monospacedDigit().foregroundStyle(Fmt.tint(for: r.gainPct)).lineLimit(1)
+                    Text(Fmt.percent(r.gainPct, includeSign: true)).appFont(.caption.bold()).monospacedDigit().foregroundStyle(Fmt.tint(for: r.gainPct)).lineLimit(1).minimumScaleFactor(0.7)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }

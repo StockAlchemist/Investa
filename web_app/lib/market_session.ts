@@ -168,6 +168,22 @@ export function extendedRuns(timestamps: number[], windows?: SessionWindow[]): A
     return runs;
 }
 
+/** The last New York day of an intraday series, oldest first: what a 1D chart
+ *  draws out of a multi-day fetch. The day is New York's, never the viewer's:
+ *  device midnight falls mid-session for a reader in Bangkok. */
+export function lastSessionPoints<T extends { timestamp: number }>(points: T[]): T[] {
+    if (points.length === 0) return points;
+    const lastDay = nyDate(points[points.length - 1].timestamp);
+    // Walk back from the end so only one day's bars are formatted.
+    let start = points.length - 1;
+    while (start > 0 && nyDate(points[start - 1].timestamp) === lastDay) start--;
+    return points.slice(start);
+}
+
+/** A daily point's stamp: a bare `YYYY-MM-DD`, or that day at UTC midnight,
+ *  which is the shape /history sends (`2026-12-07T00:00:00+00:00`). */
+const DAILY_STAMP = /^\d{4}-\d{2}-\d{2}(?:[T ]00:00:00(?:\.0+)?(?:Z|[+-]00:00)?)?$/;
+
 /** A daily performance series with the live portfolio value at its end.
  *
  * Daily points are official closes, so in pre-market the series stops at the
@@ -189,7 +205,7 @@ export function withLiveDailyPoint<T extends { date: string; value: number; twr:
 ): T[] {
     if (series.length === 0 || liveValue == null || !Number.isFinite(liveValue) || liveValue <= 0) return series;
     const last = series[series.length - 1];
-    if (/\d{2}:\d{2}/.test(last.date) || !(last.value > 0)) return series;
+    if (!DAILY_STAMP.test(last.date) || !(last.value > 0)) return series;
     const lastDay = last.date.slice(0, 10);
     if (lastDay > today) return series;
     const sameDay = lastDay === today;

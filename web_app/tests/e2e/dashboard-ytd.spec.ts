@@ -23,7 +23,7 @@ for (const width of [390, 1280]) {
             });
             await page.goto('/');
             const card = page.locator('.card-standard').filter({ has: page.getByText('YTD Return', { exact: true }) });
-            await expect(card.getByText(`${percent.toFixed(2)}%`, { exact: true })).toBeVisible();
+            await expect(card.getByText(`${percent >= 0 ? '+' : '-'}${Math.abs(percent).toFixed(2)}%`, { exact: true })).toBeVisible();
             expect(riskRequests).toHaveLength(0);
             await expect(page.getByRole('button', { name: 'Show detailed analytics', exact: true }))
                 .toHaveAttribute('aria-expanded', 'false');

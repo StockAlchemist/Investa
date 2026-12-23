@@ -142,6 +142,33 @@ def test_holding_tags(tx_client):
     assert reloads == [1, 1]
 
 
+def test_update_transaction_keeps_tags_the_client_did_not_send(tx_client):
+    """A PUT with no Tags key (the native edit form) leaves the row's tags
+    alone; an explicit null clears them."""
+    client, conn, _routes, _reloads = tx_client
+    conn.execute("UPDATE transactions SET Tags = 'core' WHERE id = 1")
+    conn.commit()
+    path = conn.execute("PRAGMA database_list").fetchone()[2]
+
+    def row():
+        with sqlite3.connect(path) as c:
+            return c.execute("SELECT Tags, Note FROM transactions WHERE id = 1").fetchone()
+
+    body = {"Date": "2026-01-02", "Type": "Buy", "Symbol": "AAPL", "Quantity": 3, "Price/Share": 100.0,
+            "Total Amount": 300.0, "Commission": 0.0, "Account": "IBKR", "Local Currency": "USD", "Note": "edited"}  # fmt: skip
+    r = client.put("/transactions/1", json=body)
+    assert r.status_code == 200, r.text
+    assert row() == ("core", "edited")
+
+    r = client.put("/transactions/1", json={**body, "Tags": "income"})
+    assert r.status_code == 200, r.text
+    assert row() == ("income", "edited")
+
+    r = client.put("/transactions/1", json={**body, "Tags": None})
+    assert r.status_code == 200, r.text
+    assert row() == (None, "edited")
+
+
 class FakeConnector:
     rows = []
 

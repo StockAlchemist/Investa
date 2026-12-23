@@ -78,17 +78,15 @@ export default function ReturnsChart({ data, currency }: ReturnsChartProps) {
 
                 <div className="flex items-center gap-1.5 flex-wrap">
                     {/* Period toggle */}
-                    <div className="inline-flex rounded-lg bg-secondary p-0.5">
+                    <div role="radiogroup" aria-label="Returns period" className="segmented h-8">
                         {PERIODS.map(p => (
                             <button
                                 key={p.key}
+                                type="button"
+                                role="radio"
+                                aria-checked={period === p.key}
                                 onClick={() => handlePeriodChange(p.key)}
-                                className={cn(
-                                    'px-2 py-1 rounded-md text-[11px] font-semibold transition-all leading-none',
-                                    period === p.key
-                                        ? 'bg-card text-foreground font-semibold shadow-[0_1px_2px_rgb(22_23_27/0.08)] dark:bg-input dark:shadow-none'
-                                        : 'text-muted-foreground hover:text-foreground',
-                                )}
+                                className="text-xs whitespace-nowrap"
                             >
                                 <span className="sm:hidden">{p.key}</span>
                                 <span className="hidden sm:inline">{p.label}</span>
@@ -100,7 +98,7 @@ export default function ReturnsChart({ data, currency }: ReturnsChartProps) {
                     <div className="inline-flex items-center rounded-lg bg-secondary p-0.5 gap-0">
                         <button
                             onClick={() => setNumPeriods(n => Math.max(1, n - 1))}
-                            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 transition-colors"
+                            className="tap-target relative p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 transition-colors"
                             aria-label="Decrease periods"
                         >
                             <Minus className="w-3 h-3" />
@@ -110,7 +108,7 @@ export default function ReturnsChart({ data, currency }: ReturnsChartProps) {
                         </span>
                         <button
                             onClick={() => setNumPeriods(n => Math.min(200, n + 1))}
-                            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 transition-colors"
+                            className="tap-target relative p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 transition-colors"
                             aria-label="Increase periods"
                         >
                             <Plus className="w-3 h-3" />
@@ -118,22 +116,22 @@ export default function ReturnsChart({ data, currency }: ReturnsChartProps) {
                     </div>
 
                     {/* View mode toggle */}
-                    <div className="inline-flex rounded-lg bg-secondary p-0.5">
+                    <div role="radiogroup" aria-label="Returns unit" className="segmented h-8">
                         <button
+                            type="button"
+                            role="radio"
+                            aria-checked={viewMode === 'percent'}
                             onClick={() => setViewMode('percent')}
-                            className={cn(
-                                'px-2 py-1 rounded-md text-[11px] font-semibold transition-all leading-none',
-                                viewMode === 'percent' ? 'bg-card text-foreground font-semibold shadow-[0_1px_2px_rgb(22_23_27/0.08)] dark:bg-input dark:shadow-none' : 'text-muted-foreground hover:text-foreground',
-                            )}
+                            className="text-xs whitespace-nowrap"
                         >
                             %
                         </button>
                         <button
+                            type="button"
+                            role="radio"
+                            aria-checked={viewMode === 'value'}
                             onClick={() => setViewMode('value')}
-                            className={cn(
-                                'px-2 py-1 rounded-md text-[11px] font-semibold transition-all leading-none',
-                                viewMode === 'value' ? 'bg-card text-foreground font-semibold shadow-[0_1px_2px_rgb(22_23_27/0.08)] dark:bg-input dark:shadow-none' : 'text-muted-foreground hover:text-foreground',
-                            )}
+                            className="text-xs whitespace-nowrap"
                         >
                             {currency}
                         </button>

@@ -133,7 +133,7 @@ struct MainView: View {
                 GlobalControlBar(section: selection)
                 Divider()
                 if let selectedStock = appState.selectedStock {
-                    StockDetailView(symbol: selectedStock, currency: appState.displayCurrency)
+                    StockDetailView(symbol: selectedStock, currency: appState.displayCurrency, accounts: appState.accountsQuery)
                         .id(selectedStock)
                 } else {
                     ZStack(alignment: .top) {
@@ -320,7 +320,7 @@ struct MainView: View {
                 // centers the control bar over the section's width and slides
                 // it off the right edge of the screen.
                 if let selectedStock = appState.selectedStock {
-                    StockDetailView(symbol: selectedStock, currency: appState.displayCurrency)
+                    StockDetailView(symbol: selectedStock, currency: appState.displayCurrency, accounts: appState.accountsQuery)
                         .id(selectedStock)
                         .frame(width: geo.size.width, alignment: .topLeading)
                 } else {

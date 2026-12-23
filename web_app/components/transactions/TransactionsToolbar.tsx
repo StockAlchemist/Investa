@@ -39,6 +39,8 @@ interface TransactionsToolbarProps {
     hasActiveFilters: boolean;
     viewMode: 'table' | 'cards';
     setViewMode: (m: 'table' | 'cards') => void;
+    showInternalCash: boolean;
+    setShowInternalCash: (show: boolean) => void;
     onOpenAddModal: () => void;
     onOpenImportModal: () => void;
     importAccount?: string;
@@ -71,6 +73,8 @@ export const TransactionsToolbar: React.FC<TransactionsToolbarProps> = ({
     hasActiveFilters,
     viewMode,
     setViewMode,
+    showInternalCash,
+    setShowInternalCash,
     onOpenAddModal,
     onOpenImportModal,
     importAccount = '',
@@ -109,10 +113,10 @@ export const TransactionsToolbar: React.FC<TransactionsToolbarProps> = ({
         <div className="flex flex-col gap-4">
             {/* Top Action Row */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <button
                         onClick={onOpenAddModal}
-                        className="flex items-center gap-1.5 px-3.5 py-2 bg-primary hover:bg-primary-hover text-primary-foreground rounded-control text-[13px] font-semibold transition-colors cursor-pointer"
+                        className="flex items-center gap-1.5 px-3.5 py-2 bg-primary hover:bg-primary-hover text-primary-foreground rounded-control text-[13px] font-semibold whitespace-nowrap transition-colors cursor-pointer"
                     >
                         <Plus className="w-3.5 h-3.5" />
                         Add Transaction
@@ -123,7 +127,7 @@ export const TransactionsToolbar: React.FC<TransactionsToolbarProps> = ({
                         <button
                             onClick={() => setIsImportMenuOpen(prev => !prev)}
                             className={cn(
-                                "flex items-center gap-1.5 px-3 py-2 bg-secondary hover:bg-accent/10 text-foreground border border-border/60 rounded-xl text-xs font-medium transition-all cursor-pointer",
+                                "flex items-center gap-1.5 px-3 py-2 bg-secondary hover:bg-accent/10 text-foreground border border-border/60 rounded-xl text-xs font-medium whitespace-nowrap transition-all cursor-pointer",
                                 isImportMenuOpen && "ring-2 ring-ring/25 bg-accent/10"
                             )}
                             title="Import PDF or CSV statements to an account"
@@ -213,7 +217,7 @@ export const TransactionsToolbar: React.FC<TransactionsToolbarProps> = ({
                         <button
                             onClick={onSyncIbkr}
                             disabled={isSyncingIbkr}
-                            className="flex items-center gap-1.5 px-3 py-2 bg-secondary hover:bg-accent/10 text-foreground border border-border/60 rounded-xl text-xs font-medium transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex items-center gap-1.5 px-3 py-2 bg-secondary hover:bg-accent/10 text-foreground border border-border/60 rounded-xl text-xs font-medium whitespace-nowrap transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             title="Sync transactions from Interactive Brokers Flex Web Service"
                         >
                             <RefreshCw className={`w-3.5 h-3.5 text-cyan-500 ${isSyncingIbkr ? 'animate-spin' : ''}`} />
@@ -222,7 +226,7 @@ export const TransactionsToolbar: React.FC<TransactionsToolbarProps> = ({
                     )}
                     <button
                         onClick={() => exportToCSV(filteredTransactions, 'transactions.csv')}
-                        className="flex items-center gap-1.5 px-3 py-2 bg-secondary hover:bg-accent/10 text-foreground border border-border/60 rounded-xl text-xs font-medium transition-all cursor-pointer"
+                        className="flex items-center gap-1.5 px-3 py-2 bg-secondary hover:bg-accent/10 text-foreground border border-border/60 rounded-xl text-xs font-medium whitespace-nowrap transition-all cursor-pointer"
                         title="Export filtered transactions to CSV"
                     >
                         <Download className="w-3.5 h-3.5" />
@@ -301,6 +305,17 @@ export const TransactionsToolbar: React.FC<TransactionsToolbarProps> = ({
                             </button>
                         ))}
                     </div>
+
+                    {/* Auto-generated cash legs: hidden until asked for, as in the native app */}
+                    <label className="flex items-center gap-1.5 text-xs text-foreground whitespace-nowrap cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={showInternalCash}
+                            onChange={e => setShowInternalCash(e.target.checked)}
+                            className="rounded accent-[hsl(var(--primary))]"
+                        />
+                        Internal cash
+                    </label>
 
                     {/* Reset Filters */}
                     {hasActiveFilters && (

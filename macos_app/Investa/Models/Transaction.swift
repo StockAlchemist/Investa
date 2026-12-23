@@ -18,6 +18,9 @@ struct Transaction: Codable, Sendable, Identifiable {
     var splitRatio: Double?
     var note: String?
     var toAccount: String?
+    /// Holding tags stamped on the row. The edit form has no field for them;
+    /// they are carried so that saving an edit sends back what was fetched.
+    var tags: String?
     var autoAddCash: Bool?
 
     /// `DD MMM YYYY`, the app's one date notation — never the raw ISO string
@@ -40,6 +43,7 @@ struct Transaction: Codable, Sendable, Identifiable {
         case splitRatio = "Split Ratio"
         case note = "Note"
         case toAccount = "To Account"
+        case tags = "Tags"
         case autoAddCash = "Auto-add Cash"
     }
 
@@ -59,6 +63,7 @@ struct Transaction: Codable, Sendable, Identifiable {
         splitRatio = try c.decodeIfPresent(Double.self, forKey: .splitRatio)
         note = try c.decodeIfPresent(String.self, forKey: .note)
         toAccount = try c.decodeIfPresent(String.self, forKey: .toAccount)
+        tags = try c.decodeIfPresent(String.self, forKey: .tags)
         autoAddCash = try c.decodeIfPresent(Bool.self, forKey: .autoAddCash)
     }
 
@@ -66,13 +71,13 @@ struct Transaction: Codable, Sendable, Identifiable {
         id: Int? = nil, date: String, account: String, symbol: String, type: String,
         quantity: Double, pricePerShare: Double, commission: Double, totalAmount: Double,
         localCurrency: String, splitRatio: Double? = nil, note: String? = nil,
-        toAccount: String? = nil, autoAddCash: Bool? = nil
+        toAccount: String? = nil, tags: String? = nil, autoAddCash: Bool? = nil
     ) {
         self.id = id; self.date = date; self.account = account; self.symbol = symbol
         self.type = type; self.quantity = quantity; self.pricePerShare = pricePerShare
         self.commission = commission; self.totalAmount = totalAmount
         self.localCurrency = localCurrency; self.splitRatio = splitRatio; self.note = note
-        self.toAccount = toAccount; self.autoAddCash = autoAddCash
+        self.toAccount = toAccount; self.tags = tags; self.autoAddCash = autoAddCash
     }
 }
 
@@ -105,7 +110,7 @@ extension Transaction {
         switch cashImpact {
         case .outflow: return .down   // red
         case .inflow:  return .up     // green
-        case .neutral: return .gray
+        case .neutral: return .ink3
         }
     }
 

@@ -3,7 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-    Loader2, AlertTriangle, Info, TrendingUp, ShieldCheck, ShieldAlert, Layers, Check,
+    Loader2, AlertTriangle, Info, TrendingUp, ShieldCheck, ShieldAlert, Check,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -57,7 +57,7 @@ const groupDigits = (raw: string): string => {
 function StatCell({ label, value, tone }: { label: string; value: string; tone?: 'good' | 'bad' }) {
     return (
         <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] uppercase tracking-[0.06em] text-muted-foreground/80 font-semibold">
+            <span className="text-xs leading-4 text-muted-foreground whitespace-nowrap">
                 {label}
             </span>
             <span className={cn(
@@ -284,9 +284,7 @@ export default function StrategiesView({ currency = 'USD', defaultCapital }: Str
         <div className="space-y-6">
             <header className="space-y-1">
                 {/* Below md the PageHeader title is hidden, so the screen names itself here. */}
-                <h1 className="md:hidden text-2xl font-bold flex items-center gap-2">
-                    <Layers className="w-5 h-5" /> Strategies
-                </h1>
+                <h1 className="md:hidden page-title text-[28px] leading-8 text-foreground">Strategies</h1>
                 <p className="text-sm text-muted-foreground max-w-3xl">
                     Fixed rules, not live suggestions. Each was backtested point-in-time; the
                     returns below assume the rule is followed mechanically. Nothing here places

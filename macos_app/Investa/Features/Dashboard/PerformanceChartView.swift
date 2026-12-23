@@ -59,7 +59,9 @@ struct PerformanceChartView: View {
     private var plotted: [PerformancePoint] {
         if period == .oneDay || period == .fiveDays || liveValue == nil { return points }
         let today = MarketTime.todayISO(timeZone: MarketTime.defaultTimeZoneIdentifier)
-        if period == .custom, MarketTime.isoFormatter(timeZone: MarketTime.utc).string(from: customTo) < today { return points }
+        // `customTo` is a picker date, read on the device's clock as
+        // `AppState.customToYMD` reads it; in UTC it is a day early east of it.
+        if period == .custom, MarketTime.isoFormatter().string(from: customTo) < today { return points }
         return PerformancePoint.withLiveDailyPoint(points, liveValue: liveValue, today: today)
     }
 
@@ -516,9 +518,8 @@ struct PerformanceChartView: View {
         switch period {
         case .oneDay: return "10:30 AM"
         case .fiveDays: return "Wed"
-        case .oneMonth: return "30 Sep"
-        case .oneYear, .ytd: return "Sep"
-        default: return "2010"
+        case .oneMonth, .threeMonths, .sixMonths, .ytd, .oneYear: return "30 Sep"
+        default: return "Sep 2010"
         }
     }
 
@@ -537,14 +538,19 @@ struct PerformanceChartView: View {
     }
 
     private func xAxisLabel(for d: Date, period: Period) -> String {
+        Self.xAxisLabel(for: d, period: period)
+    }
+
+    static func xAxisLabel(for d: Date, period: Period) -> String {
         let f: DateFormatter
         switch period {
         case .oneDay: f = MarketTime.formatter("h:mm a", timeZone: MarketTime.defaultZone)
         case .fiveDays: f = MarketTime.formatter("E", timeZone: MarketTime.defaultZone)
-        // Daily points: read in UTC, the zone the API wrote them in.
-        case .oneMonth: f = MarketTime.formatter("dd MMM", timeZone: MarketTime.utc)
-        case .oneYear, .ytd: f = MarketTime.formatter("MMM", timeZone: MarketTime.utc)
-        default: f = MarketTime.formatter("yyyy", timeZone: MarketTime.utc)
+        // Daily points: read in UTC, the zone the API wrote them in. Up to a
+        // year the label drops the year, never the day; past that a tick is a
+        // month of a year, as on the web graph.
+        case .oneMonth, .threeMonths, .sixMonths, .ytd, .oneYear: f = MarketTime.formatter("dd MMM", timeZone: MarketTime.utc)
+        default: f = MarketTime.formatter("MMM yyyy", timeZone: MarketTime.utc)
         }
         return f.string(from: d)
     }
