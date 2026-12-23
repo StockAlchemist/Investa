@@ -162,20 +162,22 @@ struct StockValuationTabView: View {
                                 in: RoundedRectangle(cornerRadius: 12))
                 }
 
+                if let proxy = iv.fundProxy { FundProxyCard(proxy: proxy) }
+
                 BlendCompositionCard(iv: iv, currencyCode: nativeCur)
 
                 if let rec = iv.recommendedMethod, rec.name != nil, rec.methodKey != "none" {
                     recommendedMethodBanner(rec, currentPrice: iv.currentPrice)
                 }
 
-                valuationSpectrumSection(iv)
+                if iv.fundProxy == nil { valuationSpectrumSection(iv) }
 
                 if let models = iv.models, !availableOptions.isEmpty {
                     methodSelector()
                     valuationModelCards(iv, models: models)
                 }
 
-                if (f?.isETF ?? false) && (iv.models?.dcf == nil && iv.models?.graham == nil) {
+                if iv.fundProxy == nil && (f?.isETF ?? false) && (iv.models?.dcf == nil && iv.models?.graham == nil) {
                     card("Why standard models aren't shown?") {
                         Text("Traditional valuation methods like Discounted Cash Flow (DCF) and Graham's Formula rely on free cash flow and earnings growth, which are company-specific metrics. For ETFs, which are baskets of many securities, these metrics cannot be reliably aggregated or projected. Therefore, intrinsic value modeling is not applicable.")
                             .appFont(.callout).foregroundStyle(.secondary)
@@ -344,7 +346,7 @@ struct StockValuationTabView: View {
         case .noModel:        return "Cannot be valued"
         case .ineligible:     return "Not eligible for valuation"
         case .clamped:        return "Output outside credible range"
-        case .lowConfidence:  return "Models disagree"
+        case .lowConfidence:  return iv.fundProxy == nil ? "Models disagree" : "Forecasts out of date"
         default:              return "Valuation note"
         }
     }
@@ -924,6 +926,99 @@ struct StockValuationTabView: View {
 }
 
 
+/// How a Thai feeder fund got its value: the ETF it holds, what that ETF is
+/// worth in its own currency, and the assumptions behind the three cases.
+///
+/// Mirrors `web_app/components/stock-detail/FundProxyCard.tsx`.
+private struct FundProxyCard: View {
+    let proxy: IntrinsicValueResponse.FundProxyValuation
+    @Environment(\.horizontalSizeClass) private var hSizeClass
+
+    private var isCompact: Bool { hSizeClass == .compact }
+    private var cur: String { proxy.etfCurrency ?? "USD" }
+
+    private var explanation: String {
+        let date = proxy.navDate.map { " (\(MarketTime.formatted($0)))" } ?? ""
+        return "This fund holds the ETF, so its value is worked out on the combined earnings of the "
+            + "\(proxy.indexName) companies and applied to the fund's latest NAV\(date). \(proxy.hedgingNote)"
+    }
+
+    private func rate(_ fraction: Double) -> String { Fmt.percent(fraction * 100, fractionDigits: 1) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                SectionLabel(title: "Valued through \(proxy.etfSymbol)")
+                Text(proxy.etfName).appFont(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(explanation).appFont(.subheadline).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: isCompact ? 2 : 5), spacing: 10) {
+                fact("ETF price", Fmt.currency(proxy.etfPrice, code: cur))
+                fact("ETF base value", Fmt.currency(proxy.etfValue, code: cur))
+                fact("Value vs price", Fmt.percent(proxy.etfUpsidePct, fractionDigits: 1, includeSign: true),
+                     tint: proxy.etfUpsidePct.map { $0 >= 0 ? Color.up : Color.down })
+                fact("Forward P/E", proxy.forwardPE.map { "\(Fmt.number($0, fractionDigits: 1))x" } ?? "—")
+                fact("Yearly return", proxy.impliedReturn.map(rate) ?? "—")
+            }
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: isCompact ? 1 : 3), spacing: 12) {
+                ForEach(proxy.scenarios) { scenario($0) }
+            }
+
+            Text("Yearly return is what today's price offers if the base case comes true. Earnings forecasts from "
+                 + "\(MarketTime.formatted(proxy.assumptionsAsOf)). \(proxy.assumptionsSource) One point more or less "
+                 + "in the required return moves the value by about 14% to 27%. The Thai fund's own fee, hedging "
+                 + "costs and future baht moves are not included.")
+                .appFont(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(isCompact ? 16 : 22)
+        .card(.standard)
+    }
+
+    private func fact(_ label: String, _ value: String, tint: Color? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).appFont(.caption2).foregroundStyle(.secondary)
+            Text(value).appFont(.callout.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(tint ?? .primary)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .gridTile()
+        .padding(12)
+        .background(Color.inset, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// One case per block, label left and figure right: six columns would not
+    /// fit a phone at a readable size.
+    private func scenario(_ s: IntrinsicValueResponse.FundProxyValuation.Scenario) -> some View {
+        VStack(spacing: 5) {
+            row(s.name.capitalized, Fmt.currency(s.etfValue, code: cur), strong: true)
+            row("Next-year EPS", Fmt.currency(s.nextYearEps, code: cur))
+            row("Growth, years 2–5", rate(s.growth))
+            row("Long-run growth", rate(s.terminalGrowth))
+            row("Required return", rate(s.requiredReturn))
+        }
+        .padding(12)
+        .background(Color.inset, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func row(_ label: String, _ value: String, strong: Bool = false) -> some View {
+        HStack {
+            Text(label).foregroundStyle(strong ? .primary : .secondary)
+            Spacer(minLength: 8)
+            Text(value).monospacedDigit()
+        }
+        .appFont(strong ? .callout.weight(.semibold) : .caption)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+    }
+}
+
 /// The valuation headline: the blended intrinsic value, the margin of safety,
 /// and — the part three separate stat cards could never show — where today's
 /// price actually sits inside the range the models produced.
@@ -956,6 +1051,7 @@ private struct ValuationHeadlineCard: View {
     /// so the compact label is the short form rather than a truncated long one.
     private var valueLabel: String {
         if iv.status == .nav { return "Net Asset Value" }
+        if iv.fundProxy != nil { return isCompact ? "Fund Value" : "Implied Fund Value" }
         if isCompact { return hasCustom ? "Custom Value" : "Blended Value" }
         return hasCustom ? "Custom Blended Value" : "Blended Intrinsic Value"
     }

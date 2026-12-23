@@ -67,6 +67,7 @@ The backend separates concerns across domain routers and core engine modules. Ke
 | `db_utils.py` | SQLite connection factory (`WAL` + `busy_timeout`), schema migrations, user/screener CRUD |
 | `finutils.py` | Low-level financial math |
 | `financial_ratios.py` | Twelve intrinsic-value models, the business-aware blend, financial ratios |
+| `fund_proxy.py` | Thai feeder funds valued and reviewed through the ETF each holds: fund-to-ETF map and dated index earnings assumptions (refresh them within 180 days) |
 | `server/refresh_worker.py` | Background tasks (price refresh, index quotes, Thai fund NAVs) |
 | `server/ai_analyzer.py` | Per-stock Gemini AI analysis |
 | `server/portfolio_ai_analyzer.py` | Whole-portfolio Gemini AI review and optimization analysis |

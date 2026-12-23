@@ -1233,6 +1233,16 @@ export interface Fundamentals {
         sector_weightings: Record<string, number>;
         asset_classes: Record<string, number>;
     };
+    /** Set for a Thai feeder fund: the ETF whose data this page shows. */
+    fund_proxy?: {
+        etf_symbol: string;
+        etf_name: string;
+        hedging: 'hedged' | 'unhedged';
+        hedging_note: string;
+        etf_expense_ratio?: number;
+    };
+    /** Date of the NAV shown as the fund's price. */
+    nav_date?: string | null;
     /** Valuation / earnings / profitability / market readings, derived
      *  server-side by the same code that builds the heatmap payload — the field
      *  names are the heatmap's, so lib/metrics.ts reads both. */
@@ -1293,6 +1303,7 @@ export interface IntrinsicValueModel {
  * `ineligible` — sub-$1 or micro-cap; per-share maths is dominated by noise.
  * `no_model` — no model could value the company; `average_intrinsic_value` is null.
  * `nav` — ETF/fund valued at net asset value.
+ * `index_model` — Thai feeder fund valued through the ETF it holds; see fund_proxy.
  */
 export type ValuationStatus =
     | "ok"
@@ -1300,7 +1311,8 @@ export type ValuationStatus =
     | "clamped"
     | "ineligible"
     | "no_model"
-    | "nav";
+    | "nav"
+    | "index_model";
 
 export interface RecommendedValuationMethod {
     method_key: string;
@@ -1311,6 +1323,37 @@ export interface RecommendedValuationMethod {
     key_limitation?: string;
     rationale: string;
     intrinsic_value?: number | null;
+}
+
+/** How a Thai feeder fund was valued: figures for the ETF it holds, in the
+ *  ETF's own currency. Rates are fractions, `etf_upside_pct` is a percentage. */
+export interface FundProxyValuation {
+    fund_code: string;
+    fund_name: string;
+    etf_symbol: string;
+    etf_name: string;
+    etf_currency: string | null;
+    index_name: string;
+    etf_price: number | null;
+    etf_value: number;
+    etf_upside_pct: number | null;
+    forward_pe: number | null;
+    /** Yearly return at today's price if the base case comes true. */
+    implied_return: number | null;
+    hedging: 'hedged' | 'unhedged';
+    hedging_note: string;
+    nav_date: string | null;
+    assumptions_as_of: string;
+    assumptions_stale: boolean;
+    assumptions_source: string;
+    scenarios: {
+        name: string;
+        next_year_eps: number;
+        growth: number;
+        terminal_growth: number;
+        required_return: number;
+        etf_value: number;
+    }[];
 }
 
 export interface IntrinsicValueResponse {
@@ -1369,6 +1412,8 @@ export interface IntrinsicValueResponse {
     dividend_discount_floor?: number;
     /** Peter Lynch Fair Value estimate. */
     lynch_fair_value?: number;
+    /** Present only for a Thai feeder fund. */
+    fund_proxy?: FundProxyValuation;
 }
 
 export interface SymbolSearchResult {

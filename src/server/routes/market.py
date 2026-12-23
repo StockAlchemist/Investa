@@ -21,6 +21,7 @@ import sql_store
 from config_manager import ConfigManager
 from db_utils import get_cached_screener_results, update_intrinsic_value_in_cache
 from finutils import is_cash_symbol
+from fund_proxy import fund_fundamentals, get_fund_proxy, review_metrics, value_fund
 from market_data import map_to_yf_symbol
 from server.ai_analyzer import generate_stock_review
 from server.ai_review_history import list_history
@@ -617,6 +618,41 @@ def get_stock_analysis_history(
     return clean_nans({"symbol": symbol.upper(), "reviews": list_history(symbol)})
 
 
+def _sync_fund_value(symbol: str, valuation: dict, fund_data: dict) -> None:
+    """Store a feeder fund's value where the holdings table and screener read it."""
+    try:
+        update_intrinsic_value_in_cache(
+            symbol.upper(),
+            valuation.get("average_intrinsic_value"),
+            valuation.get("margin_of_safety_pct"),
+            info={
+                **fund_data,
+                "valuation_details": json.dumps(clean_nans(valuation), default=str),
+            },
+        )
+    except Exception as e_sync:
+        logging.warning(f"Failed to sync the value of fund {symbol}: {e_sync}")
+
+
+def _fund_analysis(symbol: str, force: bool) -> dict:
+    """The AI review of a Thai feeder fund, written about the ETF it holds."""
+    mdp = get_mdp()
+    symbol = symbol.upper()
+    fund_data = fund_fundamentals(symbol, mdp, force_refresh=force) or {}
+    valuation = value_fund(symbol, mdp) or {}
+    # `known_stale`: a fund has no fiscal period to date a stored review by, so
+    # once the cached copy passes its age limit a new one is written.
+    analysis = generate_stock_review(
+        symbol,
+        {**fund_data, "fund_review_metrics": review_metrics(fund_data, valuation)},
+        {},
+        force_refresh=force,
+        known_stale=True,
+    )
+    _sync_fund_value(symbol, valuation, fund_data)
+    return {**analysis, "intrinsic_value_data": valuation}
+
+
 @router.get("/stock-analysis/{symbol}")
 def get_stock_analysis(
     symbol: str,
@@ -628,6 +664,9 @@ def get_stock_analysis(
     Returns AI-powered stock analysis for a given symbol.
     """
     try:
+        if get_fund_proxy(symbol):
+            return clean_nans(_fund_analysis(symbol, force))
+
         (_, _, user_symbol_map, user_excluded_symbols, _, _, _, _) = data
         yf_symbol = (
             map_to_yf_symbol(symbol, user_symbol_map, user_excluded_symbols) or symbol
@@ -775,6 +814,15 @@ def get_fundamentals_endpoint(
             "trailingPE": None,
             "forwardPE": None,
         }
+
+    if get_fund_proxy(symbol):
+        try:
+            return clean_nans(
+                fund_fundamentals(symbol, get_mdp(), force_refresh=force) or {}
+            )
+        except Exception as e:
+            logging.error(f"Error describing fund {symbol}: {e}", exc_info=True)
+            raise HTTPException(status_code=500, detail="Failed to fetch fundamentals")
 
     yf_symbol = map_to_yf_symbol(symbol, user_symbol_map, user_excluded_symbols)
     if not yf_symbol:
@@ -1103,6 +1151,18 @@ def get_intrinsic_value_endpoint(
             "upside_potential": 0.0,
             "is_cash": True,
         }
+
+    if get_fund_proxy(symbol):
+        try:
+            mdp = get_mdp()
+            valuation = value_fund(symbol, mdp, force_refresh=force) or {}
+            _sync_fund_value(symbol, valuation, fund_fundamentals(symbol, mdp) or {})
+            return clean_nans(valuation)
+        except Exception as e:
+            logging.error(f"Error valuing fund {symbol}: {e}", exc_info=True)
+            raise HTTPException(
+                status_code=500, detail="Failed to calculate intrinsic value"
+            )
 
     yf_symbol = map_to_yf_symbol(symbol, user_symbol_map, user_excluded_symbols)
     if not yf_symbol:

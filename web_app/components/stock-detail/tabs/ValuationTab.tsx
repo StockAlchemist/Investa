@@ -38,6 +38,7 @@ import { Badge } from '../../ui/badge';
 import { cn, formatCurrency, formatPercent as formatPercentShared } from '../../../lib/utils';
 import ValuationComparisonChart from '../ValuationComparisonChart';
 import ValuationHeadlineCard from '../ValuationHeadlineCard';
+import FundProxyCard from '../FundProxyCard';
 import type { IntrinsicValueResponse, IntrinsicValueModel } from '@/lib/api';
 import {
     ValuationModelKey,
@@ -784,6 +785,30 @@ export const ValuationTab: React.FC<ValuationTabProps> = ({
             </div>
         );
     };
+
+    // A feeder fund has none of the single-company models below: it is valued
+    // through the ETF it holds, and that is the whole of its breakdown.
+    if (intrinsicValue.fund_proxy) {
+        return (
+            <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                <ValuationHeadlineCard
+                    intrinsicValue={intrinsicValue}
+                    displayAverage={average_intrinsic_value}
+                    displayMos={margin_of_safety_pct}
+                    hasAnyCustom={false}
+                    currency={currency}
+                    fxRate={fxRate}
+                />
+                {intrinsicValue.valuation_note && (
+                    <div className="flex items-start gap-2 rounded-2xl border border-warn/30 bg-warn/10 p-4 text-sm">
+                        <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-warn" />
+                        <p>{intrinsicValue.valuation_note}</p>
+                    </div>
+                )}
+                <FundProxyCard proxy={intrinsicValue.fund_proxy} />
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">

@@ -189,7 +189,9 @@ const ValuationHeadlineCard: React.FC<ValuationHeadlineCardProps> = ({
     const valueLabel =
         intrinsicValue.valuation_status === 'nav'
             ? 'Net Asset Value'
-            : hasAnyCustom
+            : intrinsicValue.fund_proxy
+              ? 'Implied Fund Value'
+              : hasAnyCustom
               ? 'Custom Blended Value'
               : 'Blended Intrinsic Value';
 

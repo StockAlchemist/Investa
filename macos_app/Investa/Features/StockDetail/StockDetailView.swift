@@ -744,7 +744,7 @@ struct StockDetailView: View {
                     ivCard("Best-Fit: \(rec?.name ?? "Valuation Method")", bestFitVal, upside: upside(bestFitVal, iv.currentPrice), range: bestFitRange, tint: .brand, icon: "sparkles")
                 }
                 if let blendedVal, blendedVal > 0 {
-                    let title = iv.valuationStatus == "nav" ? "Net Asset Value (NAV)" : "Blended Intrinsic Value"
+                    let title = iv.fundProxy != nil ? "Implied Fund Value" : iv.valuationStatus == "nav" ? "Net Asset Value (NAV)" : "Blended Intrinsic Value"
                     ivCard(title, blendedVal, upside: upside(blendedVal, iv.currentPrice), range: blendedRange, tint: .brand, icon: "scalemass")
                 }
             }
@@ -757,16 +757,28 @@ struct StockDetailView: View {
     @ViewBuilder private var marketStatsSection: some View {
         let cols = hSizeClass == .regular ? 3 : 1
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 12) {
-            statCard("Market Cap", Fmt.compact(f?.marketCap ?? 0, code: nativeCur), icon: "globe", iconTint: .brand)
-            fiftyTwoWeekCard
-            if let e = f?.expenseRatio {
-                statCard("Expense Ratio", Fmt.percent(e), icon: "receipt", iconTint: .warn)
+            if let etf = f?.proxyETF {
+                // A feeder fund has no market cap or 52-week range of its own;
+                // what a reader needs instead is the ETF it holds.
+                statCard("Holds", etf, sub: f?.proxyIsHedged == true ? "Hedged" : "Unhedged", icon: "globe", iconTint: .brand)
+                statCard("ETF Expense Ratio", Fmt.percent(f?.proxyExpenseRatio), icon: "receipt", iconTint: .warn)
+                statCard("NAV Date", f?.navDate.map { MarketTime.formatted($0) } ?? "—", icon: "calendar", iconTint: .brand)
             } else {
-                // A fund has no dividend yield of its own worth leading with; a
-                // company does, and it is the third thing a reader looks for
-                // after size and range.
-                statCard("Dividend Yield", Fmt.percent(f?.dividendYield), icon: "dollarsign", iconTint: .warn)
+                companyStatCards
             }
+        }
+    }
+
+    @ViewBuilder private var companyStatCards: some View {
+        statCard("Market Cap", Fmt.compact(f?.marketCap ?? 0, code: nativeCur), icon: "globe", iconTint: .brand)
+        fiftyTwoWeekCard
+        if let e = f?.expenseRatio {
+            statCard("Expense Ratio", Fmt.percent(e), icon: "receipt", iconTint: .warn)
+        } else {
+            // A fund has no dividend yield of its own worth leading with; a
+            // company does, and it is the third thing a reader looks for
+            // after size and range.
+            statCard("Dividend Yield", Fmt.percent(f?.dividendYield), icon: "dollarsign", iconTint: .warn)
         }
     }
 
