@@ -126,11 +126,13 @@ final class DashboardViewModel: ObservableObject {
                 self.chartCache[chartKey] = value
             }
             let needsHero = needsCore && visibleItems.contains("portfolioHero")
-            self.heroMTDQuery = base + [URLQueryItem(name: "period", value: "mtd"), URLQueryItem(name: "interval", value: "30m")]
+            let mtdItems = base + [URLQueryItem(name: "period", value: "mtd"), URLQueryItem(name: "interval", value: "30m")]
+            self.heroMTDQuery = mtdItems
+            let needsHeroMTD = needsHero && self.heroMTDRequested
             async let heroHistory: Void = self.fetch("/history", query: base + [URLQueryItem(name: "period", value: "1y"), URLQueryItem(name: "interval", value: "1d")], revision: revision, enabled: needsHero) { (value: [PerformancePoint]) in self.heroHistory = value }
             async let heroIntraday: Void = self.fetch("/history", query: base + [URLQueryItem(name: "period", value: "1d"), URLQueryItem(name: "interval", value: "5m")], revision: revision, enabled: needsHero) { (value: [PerformancePoint]) in self.heroIntraday = value }
             async let heroWTD: Void = self.fetch("/history", query: base + [URLQueryItem(name: "period", value: "5d"), URLQueryItem(name: "interval", value: "15m")], revision: revision, enabled: needsHero) { (value: [PerformancePoint]) in self.heroWTD = value }
-            async let heroMTD: Void = self.fetch("/history", query: self.heroMTDQuery, revision: revision, enabled: needsHero && self.heroMTDRequested) { (value: [PerformancePoint]) in self.heroMTD = value }
+            async let heroMTD: Void = self.fetch("/history", query: mtdItems, revision: revision, enabled: needsHeroMTD) { (value: [PerformancePoint]) in self.heroMTD = value }
             // The YTD card reads the summary's ytd_return; only Risk Analytics needs this.
             async let risk: Void = self.fetch("/risk_metrics", query: core, revision: revision, enabled: needsCore && visibleItems.contains("riskMetrics")) { (value: RiskMetrics) in self.risk = value }
             async let projection: Void = self.fetch("/projection", query: base, revision: revision, enabled: needsCore && visibleItems.contains("projection")) { (value: Projection) in self.projection = value }
