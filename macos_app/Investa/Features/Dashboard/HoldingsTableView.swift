@@ -323,7 +323,6 @@ struct HoldingsTableView: View {
             }
         }
         .padding(16)
-        .overlay(alignment: .top) { Rectangle().fill(Color(hex: 0x4A62E0).opacity(0.8)).frame(height: 2) }
         .card(.standard)
         .sheet(item: $tagEdit) { edit in
             TagEditorSheet(edit: edit) {
@@ -738,7 +737,7 @@ struct HoldingsTableView: View {
     private func groupStat(_ label: String?, _ value: Double?, _ color: Color, pct: Bool = false) -> some View {
         HStack(spacing: 4) {
             if let label { Text("\(label):").appFont(.caption2).foregroundStyle(.secondary) }
-            Text(pct ? pctString(value) : Fmt.currency(value, code: currency)).appFont(.caption.weight(.medium)).monospacedDigit().foregroundStyle(color)
+            Text(pct ? pctString(value, signed: true) : Fmt.currency(value, code: currency)).appFont(.caption.weight(.medium)).monospacedDigit().foregroundStyle(color)
         }
     }
 
@@ -774,7 +773,7 @@ struct HoldingsTableView: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     FittedMoney(value: g.agg["Mkt Val"], code: currency)
                         .appFont(.caption.weight(.bold)).monospacedDigit().lineLimit(1)
-                    Text(pctString(g.agg["Day Chg %"])).appFont(.caption2).monospacedDigit().foregroundStyle(glColor(g.agg["Day Chg %"]))
+                    Text(pctString(g.agg["Day Chg %"], signed: true)).appFont(.caption2).monospacedDigit().foregroundStyle(glColor(g.agg["Day Chg %"]))
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
@@ -832,7 +831,7 @@ struct HoldingsTableView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(r.symbol).appFont(.headline.weight(.bold))
                     .lineLimit(1).minimumScaleFactor(0.7)
-                Text("\(Fmt.number(r.num["Quantity"])) shs")
+                Text("\(r.num["Quantity"].map(Fmt.shares) ?? "—") shs")
                     .appFont(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1).minimumScaleFactor(0.8)
@@ -866,7 +865,7 @@ struct HoldingsTableView: View {
                                 .foregroundStyle(glColor(dayChg))
                                 .lineLimit(1)
                         }
-                        Text(pctString(dayChgPct))
+                        Text(pctString(dayChgPct, signed: true))
                             .appFont(.system(size: 11, weight: .bold))
                             .padding(.horizontal, 4).padding(.vertical, 2)
                             .background(glColor(dayChgPct).opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
@@ -948,12 +947,12 @@ struct HoldingsTableView: View {
         case "Account", "Sector", "Industry":
             Text(textValue(r, h).flatMap { $0.isEmpty ? nil : $0 } ?? "—")
                 .appFont(.caption2)
-                .foregroundStyle(h == "Account" ? .primary : .secondary).lineLimit(1)
+                .foregroundStyle(h == "Account" ? .primary : .secondary).lineLimit(1).minimumScaleFactor(0.7)
         default:
             Text(format(r.num[h], h))
                 .appFont(.caption2.weight(.medium)).monospacedDigit()
                 .foregroundStyle(cellColor(h, r.num[h]))
-                .lineLimit(1)
+                .lineLimit(1).minimumScaleFactor(0.7)
         }
     }
 
@@ -1003,11 +1002,11 @@ struct HoldingsTableView: View {
         case "Account", "Sector", "Industry":
             Text(textValue(r, h).flatMap { $0.isEmpty ? nil : $0 } ?? "—")
                 .appFont(.footnote)
-                .foregroundStyle(h == "Account" ? .primary : .secondary).lineLimit(1)
+                .foregroundStyle(h == "Account" ? .primary : .secondary).lineLimit(1).minimumScaleFactor(0.7)
         default:
             Text(format(r.num[h], h))
                 .appFont(.footnote).monospacedDigit()
-                .foregroundStyle(cellColor(h, r.num[h])).lineLimit(1)
+                .foregroundStyle(cellColor(h, r.num[h])).lineLimit(1).minimumScaleFactor(0.7)
         }
     }
 
@@ -1155,7 +1154,7 @@ struct HoldingsTableView: View {
                             Text("Lot: \(MarketTime.formatted(lot["Date"]?.stringValue ?? ""))").italic().lineLimit(1).fixedSize()
                         }
                     } else {
-                        Text(lotCell(lot, h, r.price)).monospacedDigit().lineLimit(1)
+                        Text(lotCell(lot, h, r.price)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                     }
                 }
                 // Pad inside the frame (matching `cell`) so each lot cell is exactly
@@ -1216,17 +1215,23 @@ struct HoldingsTableView: View {
     // Price/Value/Cost/Gain/Div/Balance; everything else is a plain number.
     private func format(_ v: Double?, _ header: String) -> String {
         guard let v else { return "—" }
-        if header.contains("%") || header.contains("Yield") || header == "Weight" { return pctString(v) }
+        if header.contains("%") || header.contains("Yield") || header == "Weight" { return pctString(v, signed: glHeaders.contains(header)) }
         if header.contains("Price") || header.contains("Value") || header.contains("Cost")
             || header.contains("Gain") || header.contains("Div") || header.contains("Balance") { return Fmt.currency(v, code: currency) }
         if header == "Quantity" { return Fmt.number(v, fractionDigits: 4) }
         return Fmt.number(v, fractionDigits: 2)
     }
 
-    private func pctString(_ v: Double?) -> String {
+    private func pctString(_ v: Double?, signed: Bool = false) -> String {
+        Self.pctString(v, signed: signed)
+    }
+
+    /// `signed` is for a change, gain or return, which always travels with its
+    /// sign; a level (yield, weight) carries none.
+    static func pctString(_ v: Double?, signed: Bool = false) -> String {
         guard let v else { return "—" }
         if v.isInfinite { return v > 0 ? "∞" : "-∞" }
-        return String(format: "%.2f%%", v)
+        return String(format: signed ? "%+.2f%%" : "%.2f%%", v)
     }
 
     private func cellColor(_ header: String, _ v: Double?) -> Color {

@@ -41,6 +41,8 @@ describe('Transactions Import Account Selection', () => {
         hasActiveFilters: false,
         viewMode: 'table' as const,
         setViewMode: vi.fn(),
+        showInternalCash: false,
+        setShowInternalCash: vi.fn(),
         onOpenAddModal: vi.fn(),
         onOpenImportModal: vi.fn(),
         filteredTransactions: [],

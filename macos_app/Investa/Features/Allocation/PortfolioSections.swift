@@ -130,8 +130,8 @@ struct ConcentrationKpiStrip: View {
 
     private func tile(_ label: String, _ value: String, _ sub: String?, _ tone: Color) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label).appFont(.caption2).foregroundStyle(.secondary).textCase(.uppercase)
-            Text(value).appFont(.title3.bold()).monospacedDigit().foregroundStyle(tone).lineLimit(1)
+            KpiLabel(title: label)
+            Text(value).appFont(.title3.bold()).monospacedDigit().foregroundStyle(tone).lineLimit(1).minimumScaleFactor(0.7)
             if let sub { Text(sub).appFont(.caption2).foregroundStyle(.secondary) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -142,16 +142,16 @@ struct ConcentrationKpiStrip: View {
 
     private func tileWithSymbol(_ label: String, _ symbol: String?, _ sub: String?, _ tone: Color) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label).appFont(.caption2).foregroundStyle(.secondary).textCase(.uppercase)
+            KpiLabel(title: label)
             if let symbol, !symbol.isEmpty && !symbol.uppercased().hasPrefix("CASH") && symbol != "$CASH" && symbol != "–" {
                 Button {
                     appState.openStock(symbol)
                 } label: {
-                    Text(symbol).appFont(.title3.bold()).foregroundStyle(.brand).lineLimit(1)
+                    Text(symbol).appFont(.title3.bold()).foregroundStyle(.brand).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .buttonStyle(.plain)
             } else {
-                Text(symbol ?? "–").appFont(.title3.bold()).foregroundStyle(tone).lineLimit(1)
+                Text(symbol ?? "–").appFont(.title3.bold()).foregroundStyle(tone).lineLimit(1).minimumScaleFactor(0.7)
             }
             if let sub { Text(sub).appFont(.caption2).foregroundStyle(.secondary) }
         }

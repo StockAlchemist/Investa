@@ -262,7 +262,7 @@ struct StockKeyMetricsView: View {
                     .appFont(.caption.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(tone)
-                    .lineLimit(1)
+                    .lineLimit(1).minimumScaleFactor(0.7)
             }
             .padding(.vertical, 4)
             .contentShape(Rectangle())
@@ -342,7 +342,7 @@ struct StockKeyMetricsView: View {
                         .appFont(.caption.weight(.bold))
                         .monospacedDigit()
                         .foregroundStyle(def.color)
-                        .lineLimit(1)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
 

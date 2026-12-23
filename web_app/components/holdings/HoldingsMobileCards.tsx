@@ -4,7 +4,7 @@ import { Holding, Lot } from '../../lib/api';
 import { Card } from '../ui/card';
 import WatchlistStar from '../WatchlistStar';
 import { getCellClass, formatHoldingValue } from './holdingsUtils';
-import { formatCompactNumber, formatCurrencyWhole } from '../../lib/utils';
+import { formatCompactNumber, formatCurrency, formatCurrencyWhole } from '../../lib/utils';
 
 /**
  * A symbol and its amount, where the amount gets shorter rather than the symbol
@@ -110,9 +110,13 @@ const SymbolAndAmount: React.FC<{
     );
 };
 
+type HoldingGroup = { key: string; holdings: Holding[]; aggregates: Record<string, number> };
+
 interface HoldingsMobileCardsProps {
     mobileViewMode: 'card' | 'table';
     visibleHoldings: Holding[];
+    /** Set when a Group is chosen: every holding, in its group, sorted. */
+    groupedHoldings?: HoldingGroup[] | null;
     currency: string;
     openStockDetail: (symbol: string, currency?: string) => void;
     expandedCards: Set<string>;
@@ -127,6 +131,7 @@ interface HoldingsMobileCardsProps {
 export const HoldingsMobileCards: React.FC<HoldingsMobileCardsProps> = ({
     mobileViewMode,
     visibleHoldings,
+    groupedHoldings,
     currency,
     openStockDetail,
     expandedCards,
@@ -139,9 +144,32 @@ export const HoldingsMobileCards: React.FC<HoldingsMobileCardsProps> = ({
 }) => {
     const formatValue = (val: unknown, field: string) => formatHoldingValue(val, field, currency);
 
+    // Grouped, the list is each group's header followed by all of its cards,
+    // as the native app draws it; the ungrouped list is paged by the caller.
+    const items: ({ group: HoldingGroup } | { holding: Holding })[] = groupedHoldings
+        ? groupedHoldings.flatMap(group => [{ group }, ...group.holdings.map(holding => ({ holding }))])
+        : visibleHoldings.map(holding => ({ holding }));
+
     return (
         <div className={`${mobileViewMode === 'card' ? 'block' : 'hidden'} md:hidden space-y-4 p-4`}>
-            {visibleHoldings.map((holding, idx) => {
+            {items.map((item, idx) => {
+                if ('group' in item) {
+                    const { group } = item;
+                    return (
+                        <div key={`mobile-group-${group.key}`} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-1 pt-2">
+                            <div className="flex items-center gap-2">
+                                <span className="text-sm font-semibold text-foreground">{group.key}</span>
+                                <span className="text-xs text-ink-2 bg-card border border-border px-1.5 py-0.5 rounded-md tabular-nums">
+                                    {group.holdings.length}
+                                </span>
+                            </div>
+                            <span className="text-sm font-semibold tabular-nums text-foreground whitespace-nowrap">
+                                {formatCurrency(group.aggregates['Mkt Val'], currency)}
+                            </span>
+                        </div>
+                    );
+                }
+                const { holding } = item;
                 const expKey = getExpansionKey(holding);
                 const isCardExpanded = expandedCards.has(expKey);
                 const isLotExpanded = expandedLots.has(expKey);

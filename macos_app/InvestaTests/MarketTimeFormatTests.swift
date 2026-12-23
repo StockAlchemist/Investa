@@ -165,4 +165,64 @@ final class MarketTimeLongTermTests: XCTestCase {
     func testDaysAreLeftAlone() {
         XCTAssertEqual(MarketTime.returnPeriodTitle("2026-11-09", period: "D", today: "2026-11-10"), "09 Nov 2026")
     }
+
+    // MARK: Calendar days on an axis and in a sheet
+
+    /// The position-history points are calendar days at UTC midnight. Read on
+    /// New York's clock they fall on the evening before, which labelled the
+    /// axis a day early and, at a month's start, a month early.
+    func testPositionHistoryAxisLabelsTheDayThePointIsOn() throws {
+        let newYear = try XCTUnwrap(MarketTime.calendarDay("2026-01-01"))
+        XCTAssertEqual(PositionHistoryChartView.formatXDate(newYear, period: "1y"), "Jan 2026")
+        XCTAssertEqual(PositionHistoryChartView.formatXDate(newYear, period: "all"), "Jan 2026")
+        XCTAssertEqual(PositionHistoryChartView.formatXDate(newYear, period: "1m"), "01 Jan")
+        let aug = try XCTUnwrap(MarketTime.calendarDay("2026-08-05"))
+        XCTAssertEqual(PositionHistoryChartView.formatXDate(aug, period: "3M"), "05 Aug")
+    }
+
+    /// The insights sheet's "Acquired" date: an ISO day must print as itself
+    /// on a device east of UTC, where parsing it at local midnight and printing
+    /// in UTC gave the day before.
+    func testAnISODayPrintsAsItselfOnABangkokDevice() {
+        let original = NSTimeZone.default
+        NSTimeZone.default = TimeZone(identifier: "Asia/Bangkok")!
+        defer { NSTimeZone.default = original }
+        XCTAssertEqual(MarketTime.formatted("2026-03-10"), "10 Mar 2026")
+        // The portfolio review's stamp is on New York's clock: its day is its own.
+        XCTAssertEqual(MarketTime.formatted("2026-08-05T13:30:00.123456-04:00"), "05 Aug 2026")
+    }
+
+    // MARK: News cards
+
+    func testNewsIsDatedByHowLongAgoNeverByItsRawStamp() throws {
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-08-05T15:00:00Z"))
+        XCTAssertEqual(MarketNewsItem.timeAgo("2026-08-05T14:59:40+00:00", now: now), "just now")
+        XCTAssertEqual(MarketNewsItem.timeAgo("2026-08-05T14:30:00+00:00", now: now), "30m ago")
+        XCTAssertEqual(MarketNewsItem.timeAgo("2026-08-05T09:30:00-04:00", now: now), "1h ago")
+        XCTAssertEqual(MarketNewsItem.timeAgo("2026-08-03T15:00:00+00:00", now: now), "2d ago")
+        // A stamp with no zone is read as UTC; one that is not a stamp is dropped.
+        XCTAssertEqual(MarketNewsItem.timeAgo("2026-08-05T12:00:00", now: now), "3h ago")
+        XCTAssertEqual(MarketNewsItem.timeAgo("Wed, 05 Aug 2026", now: now), "")
+    }
+
+    // MARK: Income windows
+
+    func testIncomeWindowsAreDayStringsOnTheMarketYear() {
+        let win = IncomeDayWindow(today: "2026-12-23")
+        XCTAssertTrue(win.isYTD("2026-01-01"), "a New Year's Day dividend belongs to its own year")
+        XCTAssertFalse(win.isYTD("2025-12-31"))
+        XCTAssertTrue(win.isPriorYTD("2025-12-23"))
+        XCTAssertFalse(win.isPriorYTD("2025-12-24"))
+        XCTAssertFalse(win.isPriorYTD("2024-06-30"))
+        XCTAssertFalse(win.isTrailing12M("2025-12-23"))
+        XCTAssertTrue(win.isTrailing12M("2025-12-24"))
+
+        let leap = IncomeDayWindow(today: "2028-02-29")
+        XCTAssertTrue(leap.isPriorYTD("2027-02-28"))
+        XCTAssertFalse(leap.isPriorYTD("2027-03-01"))
+        XCTAssertTrue(leap.isTrailing12M("2027-03-01"))
+
+        XCTAssertEqual(IncomeDayWindow.day("2026-01-01 00:00:00"), "2026-01-01")
+        XCTAssertNil(IncomeDayWindow.day("NaT"))
+    }
 }

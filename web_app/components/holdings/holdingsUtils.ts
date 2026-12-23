@@ -27,15 +27,19 @@ export const getCellClass = (val: unknown, header: string): string => {
     return '';
 };
 
+const SIGNED_PERCENT_FIELDS = new Set(['Day Chg %', 'Unreal. G/L %', 'Total Ret %', 'FX G/L %', 'IRR (%)']);
+
 export const formatHoldingValue = (val: unknown, field: string, currency: string): string => {
-    if (val === null || val === undefined) return '-';
+    if (val === null || val === undefined) return '—';
     if (typeof val === 'string') return val;
     if (typeof val !== 'number') return String(val);
 
     const num = val;
     if (field.includes('%') || field.includes('pct_') || field === 'IRR (%)') {
         if (num === Infinity || num === -Infinity) return 'N/A';
-        return `${num >= 0 ? '+' : ''}${num.toFixed(2)}%`;
+        // A change or return carries its sign; a level (yield, weight) does not.
+        const signed = SIGNED_PERCENT_FIELDS.has(field);
+        return `${signed && num >= 0 ? '+' : ''}${num.toFixed(2)}%`;
     }
     if (field.includes('Price') || field.includes('Value') || field.includes('Cost') || field.includes('Gain') || field.includes('Div') || field.includes('Balance')) {
         return formatCurrency(num, currency);

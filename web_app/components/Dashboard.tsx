@@ -195,7 +195,7 @@ function HeroTooltip({ active, payload, start, currency }: {
     const change = point.value - start.value;
     const pct = start.value !== 0 ? (change / start.value) * 100 : null;
     const up = change >= 0;
-    const sign = up ? '+' : '\u2212';
+    const sign = up ? '+' : '-';
     return (
         <div className="min-w-[200px] rounded-inset border border-border bg-popover px-3 py-2.5 shadow-[0_12px_32px_rgb(22_23_27/0.12)] dark:shadow-[0_12px_32px_rgb(0_0_0/0.5)]">
             <p className="text-xs leading-4 text-muted-foreground whitespace-nowrap">{heroPointLabel(point.date)}</p>
@@ -341,7 +341,7 @@ function StatPill({
                     'text-[17px] leading-6 font-semibold tabular-nums whitespace-nowrap',
                     positive ? 'text-up' : 'text-down',
                 )}>
-                    {positive ? '+' : '\u2212'}{Math.abs(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%
+                    {positive ? '+' : '-'}{Math.abs(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%
                 </p>
             )}
             <p className="text-xs leading-4 text-ink-2 tabular-nums">{sub && !isLoading ? sub : '\u00a0'}</p>
@@ -416,7 +416,7 @@ function PortfolioHeroCard({
         heroFigure.length > 15 ? 'text-3xl sm:text-4xl' :
         heroFigure.length > 12 ? 'text-[34px] sm:text-[44px]' :
         'text-4xl sm:text-5xl';
-    const signed = (v: number) => (v >= 0 ? '+' : '\u2212') + formatCurrency(Math.abs(v), currency);
+    const signed = (v: number) => (v >= 0 ? '+' : '-') + formatCurrency(Math.abs(v), currency);
 
     return (
         <section aria-label="Portfolio value" className="card-hero p-5 sm:p-7">
@@ -451,7 +451,7 @@ function PortfolioHeroCard({
                                             ? <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
                                             : <ArrowDownRight className="w-3.5 h-3.5" aria-hidden="true" />}
                                         {signed(animatedDayGL)}
-                                        {dayGLPct !== null && <> · {animatedDayPct >= 0 ? '+' : '\u2212'}{Math.abs(animatedDayPct).toFixed(2)}%</>}
+                                        {dayGLPct !== null && <> · {animatedDayPct >= 0 ? '+' : '-'}{Math.abs(animatedDayPct).toFixed(2)}%</>}
                                     </span>
                                     <span className="text-[13px] text-muted-foreground">today</span>
                                 </div>
@@ -475,7 +475,7 @@ function PortfolioHeroCard({
                             {periodView.pct != null && periodView.abs != null && heroPeriod !== 'day' ? (
                                 <div className="inline-flex items-baseline gap-2 tabular-nums whitespace-nowrap">
                                     <span className={cn('text-sm font-semibold', periodPositive ? 'text-up' : 'text-down')}>
-                                        {periodPositive ? '+' : '\u2212'}{Math.abs(periodView.pct).toFixed(2)}%
+                                        {periodPositive ? '+' : '-'}{Math.abs(periodView.pct).toFixed(2)}%
                                     </span>
                                     <span className="text-[13px] text-ink-2">{signed(periodView.abs)}</span>
                                     <span className="text-xs text-muted-foreground">
@@ -603,7 +603,10 @@ function DashboardInner({
     else if (m && m.unrealized_gain != null)
         unrealizedGLPct = 0;
 
-    const pos = (v: number | null) => v !== null && v >= 0 ? 'text-up' : 'text-down';
+    // Zero and missing are neutral; only a real gain or loss takes a colour.
+    const pos = (v: number | null) => v == null || v === 0 ? 'text-muted-foreground' : v > 0 ? 'text-up' : 'text-down';
+    // A return always travels with its sign, the way the hero strip prints it.
+    const signedPct = (v: number) => `${v >= 0 ? '+' : '-'}${Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
     const subBadge = (v: number | null | undefined) =>
         v != null && v >= 0
             ? 'bg-up/12 text-up border-up/25'
@@ -638,9 +641,9 @@ function DashboardInner({
             case 'totalReturn':
                 return <MetricCard title="Total Return" value={totalGain} subValue={m?.total_return_pct} colorClass={pos(totalGain)} valueClassName="text-[22px]" containerClassName="h-full" isHero currency={currency} isLoading={isLoading} isRefreshing={isRefreshing} icon={Activity} accentColor={themeColor} variant={variant} />;
             case 'annualTWR':
-                return <MetricCard title="Total TWR" value={m?.cumulative_twr != null ? `${Math.abs(m.cumulative_twr).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%` : '-'} subValue={m?.annualized_twr != null ? `${Math.abs(m.annualized_twr).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% p.a.` : undefined} subValueClassName={subBadge(m?.annualized_twr)} isCurrency={false} colorClass={pos(m?.cumulative_twr ?? null)} isLoading={isLoading} isRefreshing={isRefreshing} icon={Percent} accentColor={themeColor} variant={variant} />;
+                return <MetricCard title="Total TWR" value={m?.cumulative_twr != null ? signedPct(m.cumulative_twr) : '—'} subValue={m?.annualized_twr != null ? `${signedPct(m.annualized_twr)} p.a.` : undefined} subValueClassName={subBadge(m?.annualized_twr)} isCurrency={false} colorClass={pos(m?.cumulative_twr ?? null)} isLoading={isLoading} isRefreshing={isRefreshing} icon={Percent} accentColor={themeColor} variant={variant} />;
             case 'mwr':
-                return <MetricCard title="IRR (MWR)" value={m?.portfolio_mwr != null ? `${m.portfolio_mwr.toFixed(2)}%` : '-'} subValue="p.a." subValueClassName={subBadge(m?.portfolio_mwr)} isCurrency={false} colorClass={pos(m?.portfolio_mwr ?? null)} isLoading={isLoading} isRefreshing={isRefreshing} icon={Activity} accentColor={themeColor} variant={variant} />;
+                return <MetricCard title="IRR (MWR)" value={m?.portfolio_mwr != null ? signedPct(m.portfolio_mwr) : '—'} subValue="p.a." subValueClassName={subBadge(m?.portfolio_mwr)} isCurrency={false} colorClass={pos(m?.portfolio_mwr ?? null)} isLoading={isLoading} isRefreshing={isRefreshing} icon={Activity} accentColor={themeColor} variant={variant} />;
             case 'unrealizedGL':
                 return <MetricCard title="Unrealized G/L" value={unrealizedGL} subValue={unrealizedGLPct} colorClass={pos(unrealizedGL)} valueClassName="text-[22px]" containerClassName="h-full" isHero currency={currency} isLoading={isLoading} isRefreshing={isRefreshing} icon={TrendingUp} accentColor={themeColor} variant={variant} />;
             case 'fxGL':
@@ -652,29 +655,29 @@ function DashboardInner({
             case 'ytdDividends':
                 return <MetricCard title="Total Dividends" value={m?.dividends ?? 0} valueClassName="text-[22px]" containerClassName="h-full" isHero currency={currency} isLoading={isLoading} isRefreshing={isRefreshing} icon={DollarSign} accentColor={themeColor} variant={variant} />;
             case 'dividendYield':
-                return <MetricCard title="Dividend Yield" value={m?.dividend_return_cumulative != null ? `${Math.abs(m.dividend_return_cumulative).toFixed(2)}%` : '-'} subValue={m?.dividend_return_annualized != null ? `${Math.abs(m.dividend_return_annualized).toFixed(2)}% p.a.` : undefined} subValueClassName={subBadge(m?.dividend_return_annualized)} isCurrency={false} colorClass={pos(m?.dividend_return_cumulative ?? null)} isLoading={isLoading} isRefreshing={isRefreshing} icon={Percent} accentColor={themeColor} variant={variant} />;
+                return <MetricCard title="Dividend Yield" value={m?.dividend_return_cumulative != null ? `${Math.abs(m.dividend_return_cumulative).toFixed(2)}%` : '—'} subValue={m?.dividend_return_annualized != null ? `${Math.abs(m.dividend_return_annualized).toFixed(2)}% p.a.` : undefined} subValueClassName={subBadge(m?.dividend_return_annualized)} isCurrency={false} colorClass={pos(m?.dividend_return_cumulative ?? null)} isLoading={isLoading} isRefreshing={isRefreshing} icon={Percent} accentColor={themeColor} variant={variant} />;
             case 'ytdReturn': {
                 // The summary's YTD TWR (percent). Risk metrics carry the same
                 // figure, from the same helper, as a fraction.
                 const riskYtd = riskMetrics?.['YTD Return'];
                 const ytd: number | null = m?.ytd_return ?? (riskYtd != null ? riskYtd * 100 : null);
-                return <MetricCard title="YTD Return" value={ytd != null ? `${ytd.toFixed(2)}%` : '-'} isCurrency={false} colorClass={pos(ytd ?? 0)} isLoading={isLoading || (ytd == null && riskMetricsLoading)} isRefreshing={isRefreshing} icon={TrendingUp} accentColor={themeColor} variant={variant} />;
+                return <MetricCard title="YTD Return" value={ytd != null ? signedPct(ytd) : '—'} isCurrency={false} colorClass={pos(ytd)} isLoading={isLoading || (ytd == null && riskMetricsLoading)} isRefreshing={isRefreshing} icon={TrendingUp} accentColor={themeColor} variant={variant} />;
             }
             case 'maxDrawdown': {
                 const maxDD = riskMetrics?.['Max Drawdown'] != null ? riskMetrics['Max Drawdown'] * 100 : m?.max_drawdown;
-                return <MetricCard title="Max Drawdown" value={maxDD != null ? `${maxDD.toFixed(2)}%` : '-'} isCurrency={false} colorClass="text-down" isLoading={isLoading || riskMetricsLoading} isRefreshing={isRefreshing} icon={TrendingDown} accentColor={themeColor} variant={variant} />;
+                return <MetricCard title="Max Drawdown" value={maxDD != null ? `${maxDD.toFixed(2)}%` : '—'} isCurrency={false} colorClass="text-down" isLoading={isLoading || riskMetricsLoading} isRefreshing={isRefreshing} icon={TrendingDown} accentColor={themeColor} variant={variant} />;
             }
             case 'volatility': {
                 const vol = riskMetrics?.['Volatility (Ann.)'] != null ? riskMetrics['Volatility (Ann.)'] * 100 : m?.volatility_ann;
-                return <MetricCard title="Volatility (Ann.)" value={vol != null ? `${vol.toFixed(2)}%` : '-'} isCurrency={false} isLoading={isLoading || riskMetricsLoading} isRefreshing={isRefreshing} icon={Activity} accentColor={themeColor} variant={variant} />;
+                return <MetricCard title="Volatility (Ann.)" value={vol != null ? `${vol.toFixed(2)}%` : '—'} isCurrency={false} isLoading={isLoading || riskMetricsLoading} isRefreshing={isRefreshing} icon={Activity} accentColor={themeColor} variant={variant} />;
             }
             case 'sharpeRatio': {
                 const sharpe = riskMetrics?.['Sharpe Ratio'] ?? m?.sharpe_ratio;
-                return <MetricCard title="Sharpe Ratio" value={sharpe != null ? sharpe.toFixed(2) : '-'} isCurrency={false} colorClass={(sharpe ?? 0) >= 1 ? 'text-up' : 'text-amber-600 dark:text-amber-400'} isLoading={isLoading || riskMetricsLoading} isRefreshing={isRefreshing} icon={Zap} accentColor={themeColor} variant={variant} />;
+                return <MetricCard title="Sharpe Ratio" value={sharpe != null ? sharpe.toFixed(2) : '—'} isCurrency={false} colorClass={(sharpe ?? 0) >= 1 ? 'text-up' : 'text-amber-600 dark:text-amber-400'} isLoading={isLoading || riskMetricsLoading} isRefreshing={isRefreshing} icon={Zap} accentColor={themeColor} variant={variant} />;
             }
             case 'beta': {
                 const beta = riskMetrics?.['Beta'] ?? m?.beta;
-                return <MetricCard title="Portfolio Beta" value={beta != null ? beta.toFixed(2) : '-'} isCurrency={false} colorClass={(beta ?? 1) > 1.2 ? 'text-amber-600 dark:text-amber-400' : 'text-up'} isLoading={isLoading || riskMetricsLoading} isRefreshing={isRefreshing} icon={Activity} accentColor={themeColor} variant={variant} />;
+                return <MetricCard title="Portfolio Beta" value={beta != null ? beta.toFixed(2) : '—'} isCurrency={false} colorClass={(beta ?? 1) > 1.2 ? 'text-amber-600 dark:text-amber-400' : 'text-up'} isLoading={isLoading || riskMetricsLoading} isRefreshing={isRefreshing} icon={Activity} accentColor={themeColor} variant={variant} />;
             }
             case 'fees':
                 return <MetricCard title="Fees" value={m?.commissions ?? 0} colorClass="text-down" currency={currency} isLoading={isLoading} isRefreshing={isRefreshing} icon={Receipt} accentColor={themeColor} variant={variant} />;

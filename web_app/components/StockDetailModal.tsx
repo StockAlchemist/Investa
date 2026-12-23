@@ -226,6 +226,9 @@ export default function StockDetailModal({
     }, [holdings, symbol, currency]);
 
     const fxRate = useMemo(() => userPosition?.fx_rate ?? 1, [userPosition]);
+    // A stock that is not held has no rate to convert its quote with (fxRate
+    // is 1), so the quote stays in the currency its exchange publishes it in.
+    const quoteCurrency = userPosition ? currency : (fundamentals?.currency ?? currency);
     const domain = useMemo(() => getDomain(fundamentals?.website), [fundamentals?.website]);
     const isEtf = !!fundamentals?.etf_data;
 
@@ -303,7 +306,7 @@ export default function StockDetailModal({
                     <StockDetailHeader
                         symbol={symbol}
                         fundamentals={fundamentals}
-                        currency={currency}
+                        currency={quoteCurrency}
                         fxRate={fxRate}
                         domain={domain}
                         onClose={onClose}
@@ -355,6 +358,7 @@ export default function StockDetailModal({
                                     intrinsicValue={intrinsicValue}
                                     userPosition={userPosition}
                                     currency={currency}
+                                    quoteCurrency={quoteCurrency}
                                     fxRate={fxRate}
                                     loading={loading}
                                     onRefreshData={() => loadData(true)}

@@ -91,7 +91,7 @@ struct PerfKpiStrip: View {
     private func fmtMonth(_ iso: String) -> String {
         guard let y = AssetChangeData.year(iso), let mi = AssetChangeData.monthIndex(iso) else { return iso }
         let names = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
-        return "\(names[max(0, min(11, mi))]) '\(String(y).suffix(2))"
+        return "\(names[max(0, min(11, mi))]) \(y)"
     }
 
     var body: some View {
@@ -100,9 +100,9 @@ struct PerfKpiStrip: View {
             KpiRow(count: 6 + mt.vsBenchmarks.count, minTileWidth: 150) {
                 tile("YTD", pct(mt.ytd), nil, Fmt.tint(for: mt.ytd))
                 tile("1Y", pct(mt.oneYear), nil, Fmt.tint(for: mt.oneYear))
-                tile("Win Rate", mt.winRate.map { String(format: "%.0f%%", $0) } ?? "–", "of months", (mt.winRate ?? 0) >= 50 ? .up : .warn)
-                tile("Best Month", mt.best.map { pct($0.1) } ?? "–", mt.best.map { fmtMonth($0.0) }, .up)
-                tile("Worst Month", mt.worst.map { pct($0.1) } ?? "–", mt.worst.map { fmtMonth($0.0) }, .down)
+                tile("Win rate", mt.winRate.map { String(format: "%.0f%%", $0) } ?? "–", "of months", (mt.winRate ?? 0) >= 50 ? .up : .warn)
+                tile("Best month", mt.best.map { pct($0.1) } ?? "–", mt.best.map { fmtMonth($0.0) }, .up)
+                tile("Worst month", mt.worst.map { pct($0.1) } ?? "–", mt.worst.map { fmtMonth($0.0) }, .down)
                 tile("Max DD", mt.maxDD.map { String(format: "%.2f%%", $0) } ?? "–", nil, .warn)
                 ForEach(mt.vsBenchmarks) { b in
                     tile("vs \(b.name)", pct(b.value), "last 12M", Fmt.tint(for: b.value))
@@ -117,7 +117,7 @@ struct PerfKpiStrip: View {
         // room the figure has. One line each, shrinking before truncating —
         // applied to the stack so a value added later can't opt out.
         VStack(alignment: .leading, spacing: 3) {
-            SectionLabel(title: label)
+            KpiLabel(title: label)
             Text(value).appFont(.title3.bold()).foregroundStyle(tone)
             if let sub { Text(sub).appFont(.caption2).foregroundStyle(.secondary) }
         }
@@ -517,6 +517,10 @@ struct MonthlyHeatmap: View {
 
 struct DrawdownTimeline: View {
     let history: [PerformancePoint]
+    /// The width the card was offered: how many date labels the axis can carry.
+    @State private var width: CGFloat = 0
+    @Environment(\.appFontScale) private var fontScale
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var stats: (series: [(Date, Double)], maxDD: Double, trough: String?, longest: Int) {
         let rows = history.compactMap { p -> (Date, String, Double)? in
@@ -547,6 +551,22 @@ struct DrawdownTimeline: View {
                         .foregroundStyle(.down.opacity(0.25))
                     LineMark(x: .value("Date", item.0), y: .value("Drawdown", item.1)).foregroundStyle(.down)
                 }
+                // `05 Aug`, as the web's axis reads. Left to itself Swift
+                // Charts orders the date by the device's locale (`Aug 5`).
+                .chartXAxis {
+                    let ticks = ChartAxis.ticks(
+                        s.series.map(\.0),
+                        count: ChartAxis.tickCapacity("30 Sep", width: width, scale: fontScale, typeSize: typeSize)
+                    )
+                    AxisMarks(values: ticks) { value in
+                        AxisGridLine()
+                        if let date = value.as(Date.self) {
+                            AxisValueLabel(anchor: ChartAxis.anchor(date, in: ticks)) {
+                                Text(MarketTime.shortDay(date)).fixedSize()
+                            }
+                        }
+                    }
+                }
                 .chartHoverTooltip(s.series.map(\.0)) { i in
                     ChartTooltipContent(title: MarketTime.formatted(s.series[i].0),
                                         rows: [ChartTooltipRow(color: .down, label: "Drawdown",
@@ -556,6 +576,8 @@ struct DrawdownTimeline: View {
                 if let t = s.trough { Text("Deepest trough on \(MarketTime.formatted(t))").appFont(.caption2).foregroundStyle(.secondary) }
             }
         }
+        // Must be the *offered* width. See `readingContainerWidth`.
+        .readingContainerWidth { width = $0 }
     }
     private func stat(_ l: String, _ v: String, _ tone: Color) -> some View {
         VStack(alignment: .leading) {

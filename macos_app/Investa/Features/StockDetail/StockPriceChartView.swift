@@ -21,7 +21,7 @@ final class StockChartModel: ObservableObject {
 
     enum EventKind: String { case buy, sell, dividend, earnings
         var color: Color { switch self {
-            case .buy: return Color(hex: 0x1F9D6C); case .sell: return Color(hex: 0xD2491F)
+            case .buy: return .brandEmerald; case .sell: return .brandRose
             case .dividend: return Color(hex: 0xC8921E); case .earnings: return Color(hex: 0x9A5DB8) } }
         var letter: String { switch self { case .buy: return "B"; case .sell: return "S"; case .dividend: return "D"; case .earnings: return "E" } }
     }
@@ -119,8 +119,9 @@ final class StockChartModel: ObservableObject {
         case "3m": return now - 90 * day
         case "6m": return now - 180 * day
         case "ytd":
-            let c = Calendar(identifier: .gregorian)
-            return (c.date(from: c.dateComponents([.year], from: Date())) ?? Date()).timeIntervalSince1970
+            // The market's year: on 1 Jan in Bangkok, New York is still in
+            // December. Daily bars sit at UTC midnight, so the year starts there.
+            return (MarketTime.calendarDay("\(MarketTime.todayISO().prefix(4))-01-01") ?? Date()).timeIntervalSince1970
         case "1y": return now - 365 * day
         case "3y": return now - 3 * 365 * day
         case "5y": return now - 5 * 365 * day
@@ -695,17 +696,17 @@ struct StockPriceChartView: View {
             let x = xVal(p.date)
             AreaMark(x: .value("X", x), y: .value("Return", p.returnPct))
                 .foregroundStyle(.linearGradient(stops: [
-                    .init(color: Color(hex: 0x1F9D6C).opacity(0.15), location: 0),
-                    .init(color: Color(hex: 0x1F9D6C).opacity(0.15), location: off),
-                    .init(color: Color(hex: 0xD2491F).opacity(0.15), location: off),
-                    .init(color: Color(hex: 0xD2491F).opacity(0.15), location: 1),
+                    .init(color: Color.brandEmerald.opacity(0.15), location: 0),
+                    .init(color: Color.brandEmerald.opacity(0.15), location: off),
+                    .init(color: Color.brandRose.opacity(0.15), location: off),
+                    .init(color: Color.brandRose.opacity(0.15), location: 1),
                 ], startPoint: .top, endPoint: .bottom))
             LineMark(x: .value("X", x), y: .value("Return", p.returnPct))
                 .foregroundStyle(.linearGradient(stops: [
-                    .init(color: Color(hex: 0x1F9D6C), location: 0),
-                    .init(color: Color(hex: 0x1F9D6C), location: off),
-                    .init(color: Color(hex: 0xD2491F), location: off),
-                    .init(color: Color(hex: 0xD2491F), location: 1),
+                    .init(color: Color.brandEmerald, location: 0),
+                    .init(color: Color.brandEmerald, location: off),
+                    .init(color: Color.brandRose, location: off),
+                    .init(color: Color.brandRose, location: 1),
                 ], startPoint: .top, endPoint: .bottom))
                 .lineStyle(.init(lineWidth: 2)).interpolationMethod(.monotone)
         }

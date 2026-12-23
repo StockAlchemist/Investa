@@ -1,13 +1,9 @@
 import SwiftUI
 import Charts
 
-private func parseDay(_ s: String) -> Date? { MarketTime.calendarDay(s) }
-
 private func compactCurrency(_ v: Double, _ code: String) -> String {
-    let a = abs(v)
-    if a >= 1_000_000 { return String(format: "%@%.2fM", v < 0 ? "-" : "", a / 1_000_000) }
-    if a >= 10_000 { return String(format: "%@%.1fK", v < 0 ? "-" : "", a / 1_000) }
-    return Fmt.currency(v, code: code)
+    // The currency symbol stays on at every size, as on the web's tiles.
+    Fmt.compact(v, code: code)
 }
 
 private struct ISection<Content: View>: View {
@@ -53,18 +49,14 @@ struct IncomeKpiStrip: View {
 
     private var m: M {
         var out = M()
-        let now = Date(); let cal = MarketTime.localCalendar
-        let year = cal.component(.year, from: now)
-        let priorCutoff = cal.date(byAdding: .year, value: -1, to: now)!
-        let oneYearAgo = cal.date(byAdding: .year, value: -1, to: now)!
+        let win = IncomeDayWindow()
         for div in dividends {
-            guard let d = parseDay(div.date) else { continue }
+            guard let d = IncomeDayWindow.day(div.date) else { continue }
             let gross = div.amountDisplay; let tax = div.taxDisplay ?? 0
             out.totalTax += tax
-            let y = cal.component(.year, from: d)
-            if y == year { out.ytd += gross }
-            else if y == year - 1 && d <= priorCutoff { out.priorYtd += gross }
-            if d >= oneYearAgo { out.trailing12m += gross; out.trailing12mTax += tax }
+            if win.isYTD(d) { out.ytd += gross }
+            else if win.isPriorYTD(d) { out.priorYtd += gross }
+            if win.isTrailing12M(d) { out.trailing12m += gross; out.trailing12mTax += tax }
         }
         return out
     }
@@ -79,15 +71,15 @@ struct IncomeKpiStrip: View {
         // that word on screen twice in a row. The tiles name themselves.
         return VStack(alignment: .leading, spacing: 12) {
             KpiRow(count: tileCount, minTileWidth: 150) {
-                tile("YTD Received", compactCurrency(mt.ytd, currency),
+                tile("YTD received", compactCurrency(mt.ytd, currency),
                      yoyPct.map { "\($0 >= 0 ? "+" : "")\(String(format: "%.1f", $0))% YoY" } ?? "vs prior YTD",
                      yoyPct.map { $0 >= 0 ? Color.up : .down } ?? .secondary)
                 tile("Trailing 12M", compactCurrency(mt.trailing12m, currency), "received in last year", .primary)
-                tile("Avg Monthly", compactCurrency(mt.trailing12m / 12, currency), "trailing 12M ÷ 12", .primary)
+                tile("Avg monthly", compactCurrency(mt.trailing12m / 12, currency), "trailing 12M ÷ 12", .primary)
                 if let e = expectedDividends { tile("Expected 12M", compactCurrency(e, currency), "forward indicated rate", .up) }
-                if let y = dividendYield { tile("Annual Yield", String(format: "%.2f%%", y), "on current portfolio", .primary) }
+                if let y = dividendYield { tile("Annual yield", String(format: "%.2f%%", y), "on current portfolio", .primary) }
                 if let te = taxEff {
-                    tile("Tax Efficiency", String(format: "%.0f%%", te), "\(compactCurrency(mt.totalTax, currency)) paid · 12M",
+                    tile("Tax efficiency", String(format: "%.0f%%", te), "\(compactCurrency(mt.totalTax, currency)) paid · 12M",
                          te >= 85 ? .up : (te >= 70 ? .warn : .down))
                 }
             }
@@ -97,8 +89,7 @@ struct IncomeKpiStrip: View {
     }
     private func tile(_ label: String, _ value: String, _ sub: String, _ tone: Color) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            SectionLabel(title: label)
-                .minimumScaleFactor(0.7)
+            KpiLabel(title: label)
             // A figure shrinks before it truncates — a clipped currency amount
             // is a wrong number, not a tight one.
             Text(value).appFont(.title3.bold()).foregroundStyle(tone)
@@ -314,10 +305,10 @@ struct TopPayersCard: View {
     private struct Row: Identifiable { let symbol: String; let gross: Double; let count: Int; var pct: Double; var id: String { symbol } }
 
     private var rows: [Row] {
-        let cutoff = MarketTime.localCalendar.date(byAdding: .year, value: -1, to: Date())!
+        let win = IncomeDayWindow()
         var bySym: [String: (gross: Double, count: Int)] = [:]
         for d in dividends {
-            if window == "12m", let dt = parseDay(d.date), dt < cutoff { continue }
+            if window == "12m", let day = IncomeDayWindow.day(d.date), !win.isTrailing12M(day) { continue }
             var c = bySym[d.symbol] ?? (0, 0); c.gross += d.amountDisplay; c.count += 1; bySym[d.symbol] = c
         }
         let arr = bySym.map { (sym: $0.key, gross: $0.value.gross, count: $0.value.count) }.sorted { $0.gross > $1.gross }
@@ -368,10 +359,10 @@ struct ByAccountCard: View {
 
     private struct Row: Identifiable { let account: String; let gross: Double; var id: String { account } }
     private var rows: [Row] {
-        let cutoff = MarketTime.localCalendar.date(byAdding: .year, value: -1, to: Date())!
+        let win = IncomeDayWindow()
         var byAcc: [String: Double] = [:]
         for d in dividends {
-            if window == "12m", let dt = parseDay(d.date), dt < cutoff { continue }
+            if window == "12m", let day = IncomeDayWindow.day(d.date), !win.isTrailing12M(day) { continue }
             byAcc[d.account.isEmpty ? "—" : d.account, default: 0] += d.amountDisplay
         }
         return byAcc.map { Row(account: $0.key, gross: $0.value) }.sorted { $0.gross > $1.gross }
@@ -466,7 +457,7 @@ struct AnnualDividendsCard: View {
                         AxisTick()
                         AxisValueLabel {
                             if let s = value.as(String.self) {
-                                Text("'\(s.suffix(2))").appFont(.caption2).fixedSize()
+                                Text(s).appFont(.caption2).fixedSize()
                             }
                         }
                     }
@@ -486,11 +477,12 @@ struct AnnualDividendsCard: View {
         }
     }
 
-    /// Emerald for dividends, a darker shade for the selected year, and a muted
-    /// fill for the other years when a year filter is active — mirrors the web.
+    /// Emerald for dividends, and a muted fill for the other years when a year
+    /// filter is active — mirrors the web. The adaptive token, so the bars
+    /// follow dark mode.
     private func barColor(_ year: String) -> Color {
         if selectedYear != nil && selectedYear != year { return Color.secondary.opacity(0.25) }
-        return selectedYear == year ? Color(hex: 0x1F9D6C) : Color(hex: 0x1F9D6C)
+        return .brandEmerald
     }
 }
 

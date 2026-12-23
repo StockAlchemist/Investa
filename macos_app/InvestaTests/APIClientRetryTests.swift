@@ -215,4 +215,65 @@ final class APIClientRetryTests: XCTestCase {
             XCTAssertEqual(MockURLProtocol.requestCount, 3, "Expected 3 attempts (1 initial + 2 retries)")
         }
     }
+
+    // MARK: - Session restore (`AuthViewModel.restoreSession`)
+
+    /// What `/auth/me` throws for a given answer, through the real client.
+    private func authMeError(status: Int, body: String) async -> Error? {
+        MockURLProtocol.requestHandler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: status, httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, body.data(using: .utf8)!)
+        }
+        do {
+            let _: User = try await client.get("/auth/me")
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    /// A launch that cannot reach the server must not cost the saved login:
+    /// only the server's own verdict on the token deletes it.
+    func testOnlyTheServersVerdictInvalidatesTheSavedSession() async throws {
+        // Unreachable backend: the token says nothing wrong.
+        MockURLProtocol.requestHandler = { _ in throw URLError(.cannotConnectToHost) }
+        do {
+            let _: User = try await client.get("/auth/me")
+            XCTFail("Expected a transport error")
+        } catch {
+            guard case APIError.transport = error else { return XCTFail("Expected .transport, got \(error)") }
+            XCTAssertFalse(AuthViewModel.invalidatesSession(error))
+        }
+
+        // Backend restarting.
+        let unavailableAnswer = await authMeError(status: 503, body: #"{"detail": "Backend unavailable"}"#)
+        let unavailable = try XCTUnwrap(unavailableAnswer)
+        XCTAssertFalse(AuthViewModel.invalidatesSession(unavailable))
+
+        // The server rejects the token outright.
+        let rejectedAnswer = await authMeError(status: 401, body: #"{"detail": "Could not validate credentials"}"#)
+        let rejected = try XCTUnwrap(rejectedAnswer)
+        XCTAssertTrue(AuthViewModel.invalidatesSession(rejected))
+
+        // `/auth/me` answers `200 null` for a token it does not accept.
+        let nobodyAnswer = await authMeError(status: 200, body: "null")
+        let nobody = try XCTUnwrap(nobodyAnswer)
+        XCTAssertTrue(AuthViewModel.invalidatesSession(nobody))
+
+        // Not an API error at all (a cancelled launch task).
+        XCTAssertFalse(AuthViewModel.invalidatesSession(CancellationError()))
+    }
+
+    /// A 401 ends the session only when it is about the token held now. A
+    /// request sent before a new login carries the old one.
+    func testA401ForAReplacedTokenDoesNotEndTheNewSession() {
+        XCTAssertTrue(AuthViewModel.expiresCurrentSession(rejectedAuthorization: "Bearer new", currentToken: "new"))
+        XCTAssertFalse(AuthViewModel.expiresCurrentSession(rejectedAuthorization: "Bearer old", currentToken: "new"))
+        // No credential named (an unauthenticated request): as before.
+        XCTAssertTrue(AuthViewModel.expiresCurrentSession(rejectedAuthorization: nil, currentToken: "new"))
+        XCTAssertTrue(AuthViewModel.expiresCurrentSession(rejectedAuthorization: "Bearer old", currentToken: nil))
+    }
 }

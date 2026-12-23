@@ -542,7 +542,7 @@ private struct YourMoversSection: View {
                         Spacer(minLength: 6)
                         if let p = r.price { Text(Fmt.currency(p, code: currency)).appFont(.caption).foregroundStyle(.secondary).lineLimit(1) }
                         Text("\(r.pct >= 0 ? "+" : "")\(String(format: "%.2f%%", r.pct))").fontWeight(.bold).foregroundStyle(positive ? Color.up : Color.down).lineLimit(1)
-                    }.appFont(.caption)
+                    }.appFont(.caption).minimumScaleFactor(0.7)
                 }.buttonStyle(.plain)
             }
         }
@@ -555,15 +555,6 @@ private struct YourMoversSection: View {
 private struct NewsCard: View {
     let item: MarketNewsItem
     let onTap: () -> Void
-
-    private func timeAgo(_ iso: String) -> String {
-        let f = ISO8601DateFormatter()
-        guard let d = f.date(from: iso) ?? ISO8601DateFormatter().date(from: iso + "Z") else { return "" }
-        let m = Int(Date().timeIntervalSince(d) / 60)
-        if m < 1 { return "just now" }; if m < 60 { return "\(m)m ago" }
-        let h = m / 60; if h < 24 { return "\(h)h ago" }
-        return "\(h / 24)d ago"
-    }
 
     var body: some View {
         Button(action: onTap) {
@@ -581,7 +572,7 @@ private struct NewsCard: View {
                         }
                         Text(item.provider).appFont(.caption2.weight(.bold)).foregroundStyle(.secondary).textCase(.uppercase).lineLimit(1)
                         if !item.pubDate.isEmpty {
-                            Text("· \(timeAgo(item.pubDate))").appFont(.caption2).foregroundStyle(.secondary)
+                            Text("· \(item.timeAgo)").appFont(.caption2).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Image(systemName: "arrow.up.right.square").appFont(.caption2).foregroundStyle(.secondary)

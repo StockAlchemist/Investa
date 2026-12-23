@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { Building2 } from 'lucide-react';
 import { Dividend } from '../../lib/api';
 import { formatCurrency } from '../../lib/utils';
+import { incomeDay, incomeWindow } from '../../lib/income_window';
 import WindowToggle, { IncomeWindow } from './WindowToggle';
 
 interface ByAccountProps {
@@ -14,15 +15,13 @@ export default function ByAccount({ dividends, currency }: ByAccountProps) {
     const [window, setWindow] = useState<IncomeWindow>('12m');
 
     const accounts = useMemo(() => {
-        const now = new Date();
-        const cutoff = new Date(now);
-        cutoff.setFullYear(now.getFullYear() - 1);
+        const win = incomeWindow();
 
         const byAccount = new Map<string, { gross: number; count: number }>();
         for (const div of dividends) {
             if (window === '12m') {
-                const d = new Date(div.Date);
-                if (isNaN(d.getTime()) || d < cutoff) continue;
+                const day = incomeDay(div.Date);
+                if (!day || !win.isTrailing12m(day)) continue;
             }
             const acc = div.Account || '—';
             const cur = byAccount.get(acc) ?? { gross: 0, count: 0 };

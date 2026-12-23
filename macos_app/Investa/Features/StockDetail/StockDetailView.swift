@@ -50,8 +50,8 @@ struct StockDetailView: View {
     @State private var ratiosCategory = "All"
     @State private var ratiosRange: StatementRange = .fiveYears
 
-    init(symbol: String, currency: String = "USD") {
-        _viewModel = StateObject(wrappedValue: StockDetailViewModel(symbol: symbol, currency: currency))
+    init(symbol: String, currency: String = "USD", accounts: [String]? = nil) {
+        _viewModel = StateObject(wrappedValue: StockDetailViewModel(symbol: symbol, currency: currency, accounts: accounts))
     }
 
     private var f: Fundamentals? { viewModel.fundamentals }
@@ -92,6 +92,7 @@ struct StockDetailView: View {
                     // Above the tab content, not inside one tab: a broken price
                     // history affects the chart, the returns and every figure
                     // derived from them.
+                    if let error = viewModel.errorMessage { errorBanner(error) }
                     if let flag = viewModel.dataQuality {
                         DataQualityBanner(flag: flag)
                             .padding(.horizontal, 20)
@@ -132,6 +133,7 @@ struct StockDetailView: View {
             tabBar
             Divider()
             ScrollView {
+                if let error = viewModel.errorMessage { errorBanner(error) }
                 if let flag = viewModel.dataQuality {
                     DataQualityBanner(flag: flag)
                         .padding(.horizontal, 20)
@@ -167,6 +169,28 @@ struct StockDetailView: View {
         #endif
     }
 
+
+    /// A load the server refused with its own reason. Connection and server
+    /// failures are already a toast, so the view model leaves those out.
+    private func errorBanner(_ message: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+            Text(message).fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button("Retry") {
+                Task {
+                    await viewModel.loadAll()
+                    if tab == .analysis, viewModel.analysis == nil { await viewModel.loadAnalysis() }
+                }
+            }
+        }
+        .appFont(.callout)
+        .padding(12)
+        .background(.down.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        .foregroundStyle(.down)
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+    }
 
     // MARK: - Header + tabs
 
@@ -866,7 +890,7 @@ struct StockDetailView: View {
             
             let cols = hSizeClass == .regular ? 3 : 2
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 12) {
-                statCard("Quantity", Fmt.number(pos.quantity), icon: "number", iconTint: .brand)
+                statCard("Quantity", pos.quantity.map(Fmt.shares) ?? "—", icon: "number", iconTint: .brand)
                 statCard("Avg Cost", Fmt.currency(pos.currencyValue("Avg Cost", currency: cur), code: cur), icon: "tag", iconTint: .secondary)
                 statCard("Market Value", Fmt.currency(pos.marketValue(currency: cur), code: cur), icon: "chart.pie", iconTint: .brand)
                 
@@ -1850,7 +1874,7 @@ struct StockDetailView: View {
                                 HStack(spacing: 8) {
                                     Text(item.provider).appFont(.system(size: 11, weight: .bold)).textCase(.uppercase).foregroundStyle(.brand)
                                         .padding(.horizontal, 8).padding(.vertical, 4).background(Color.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
-                                    Text(item.pubDate).appFont(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                                    Text(item.timeAgo).appFont(.caption2.weight(.medium)).foregroundStyle(.secondary)
                                 }
                                 Text(item.title).appFont(.headline).foregroundStyle(.primary).lineLimit(3)
                             }.padding(20)

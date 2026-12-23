@@ -67,7 +67,7 @@ final class TransactionsViewModel: ObservableObject {
 
     /// Parse a PDF/image document into draft transactions for review.
     func parseDocument(_ fileURL: URL) async -> [Transaction] {
-        isImporting = true; errorMessage = nil
+        isImporting = true; errorMessage = nil; statusMessage = nil
         do {
             let result: ParseResult = try await api.postMultipart("/transactions/parse_document", fileURL: fileURL)
             let txs = result.transactions ?? []
@@ -86,6 +86,7 @@ final class TransactionsViewModel: ObservableObject {
     /// Commit reviewed transactions in one batch.
     func addBatch(_ txns: [Transaction], autoAddCash: Bool) async -> Bool {
         struct Body: Encodable { let transactions: [Transaction]; let auto_add_cash: Bool }
+        statusMessage = nil
         do {
             let res: StatusResponse = try await api.send(method: "POST", path: "/transactions/batch",
                 body: Body(transactions: txns, auto_add_cash: autoAddCash))

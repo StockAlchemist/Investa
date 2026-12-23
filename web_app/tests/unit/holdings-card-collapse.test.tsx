@@ -88,3 +88,39 @@ describe('mobile holding card', () => {
         expect(cards.queryByText('15 Lots')).not.toBeInTheDocument();
     });
 });
+
+describe('mobile holding cards, grouped', () => {
+    // Twelve holdings: more than the ten the ungrouped list pages to.
+    const book = (): Holding[] => Array.from({ length: 12 }, (_, i) => ({
+        Symbol: `SYM${i + 1}`,
+        Account: 'IBKR',
+        Sector: i < 7 ? 'Technology' : 'Energy',
+        Quantity: 10,
+        'Price (USD)': 10,
+        'Market Value (USD)': 100 * (i + 1),
+        'Day Change (USD)': 0,
+        'Day Change %': 0,
+    } as unknown as Holding));
+
+    it('draws every holding under its group header', async () => {
+        const user = userEvent.setup();
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const { container, getByRole, getByLabelText } = render(
+            <QueryClientProvider client={client}>
+                <HoldingsTable holdings={book()} currency="USD" />
+            </QueryClientProvider>,
+        );
+        const cards = within(cardView(container));
+        expect(cards.queryByText('SYM1')).not.toBeInTheDocument(); // smallest: on page two
+
+        await user.click(getByRole('button', { name: 'Group' }));
+        await user.click(getByLabelText('Sector'));
+
+        for (let i = 1; i <= 12; i++) expect(cards.getByText(`SYM${i}`)).toBeInTheDocument();
+        // Technology holds SYM1..SYM7 (100 + ... + 700), Energy SYM8..SYM12.
+        const tech = cards.getByText('Technology').closest('div')!.parentElement!;
+        expect(within(tech).getByText('7')).toBeInTheDocument();
+        expect(within(tech).getByText('$2,800.00')).toBeInTheDocument();
+        expect(cards.getByText('$5,000.00')).toBeInTheDocument();
+    });
+});

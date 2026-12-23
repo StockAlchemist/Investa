@@ -1,7 +1,21 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { Transaction } from '../../../lib/api';
 import { SortableKey, DatePreset } from '../types';
-import { dupKey, canonicalType, computeDateRange } from '../transactionsUtils';
+import { dupKey, canonicalType, computeDateRange, isInternalCash } from '../transactionsUtils';
+
+/** True on a phone-width screen. False until measured. */
+function usePhoneWidth(): boolean {
+    const [phone, setPhone] = useState(false);
+    useEffect(() => {
+        if (typeof window.matchMedia !== 'function') return;
+        const mq = window.matchMedia('(max-width: 767px)');
+        const sync = () => setPhone(mq.matches);
+        sync();
+        mq.addEventListener('change', sync);
+        return () => mq.removeEventListener('change', sync);
+    }, []);
+    return phone;
+}
 
 interface UseTransactionsFilterProps {
     transactions: Transaction[];
@@ -18,7 +32,15 @@ export function useTransactionsFilter({ transactions }: UseTransactionsFilterPro
     const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(25);
-    const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
+    // Auto-generated cash legs stay out of the list until asked for, as in
+    // the native app's "Internal cash" toggle.
+    const [showInternalCash, setShowInternalCash] = useState(false);
+    // Until the reader picks a view, a phone gets cards (the native iPhone
+    // list has no table: at 390px it shows two columns of nine) and a wider
+    // screen the table.
+    const [viewChoice, setViewMode] = useState<'table' | 'cards' | null>(null);
+    const isPhone = usePhoneWidth();
+    const viewMode: 'table' | 'cards' = viewChoice ?? (isPhone ? 'cards' : 'table');
 
     // Duplicate detection: flag transactions that share the same dupKey
     const duplicateKeys = useMemo(() => {
@@ -53,6 +75,9 @@ export function useTransactionsFilter({ transactions }: UseTransactionsFilterPro
 
     const filteredTransactions = useMemo(() => {
         return transactions.filter(t => {
+            if (!showInternalCash && isInternalCash(t)) {
+                return false;
+            }
             if (symbolFilter && !(t.Symbol || '').toLowerCase().includes(symbolFilter.toLowerCase())) {
                 return false;
             }
@@ -69,7 +94,7 @@ export function useTransactionsFilter({ transactions }: UseTransactionsFilterPro
             }
             return true;
         });
-    }, [transactions, symbolFilter, accountFilter, filterTypes, dateRange]);
+    }, [transactions, symbolFilter, accountFilter, filterTypes, dateRange, showInternalCash]);
 
     const sortedTransactions = useMemo(() => {
         const copy = [...filteredTransactions];
@@ -125,11 +150,12 @@ export function useTransactionsFilter({ transactions }: UseTransactionsFilterPro
         setDatePreset('all');
         setCustomFrom('');
         setCustomTo('');
+        setShowInternalCash(false);
         setCurrentPage(1);
     };
 
     const hasActiveFilters = Boolean(
-        symbolFilter || accountFilter || filterTypes.length > 0 || datePreset !== 'all' || customFrom || customTo
+        symbolFilter || accountFilter || filterTypes.length > 0 || datePreset !== 'all' || customFrom || customTo || showInternalCash
     );
 
     return {
@@ -155,6 +181,8 @@ export function useTransactionsFilter({ transactions }: UseTransactionsFilterPro
         setPageSize,
         viewMode,
         setViewMode,
+        showInternalCash,
+        setShowInternalCash,
         resetFilters,
         hasActiveFilters,
         uniqueAccounts,

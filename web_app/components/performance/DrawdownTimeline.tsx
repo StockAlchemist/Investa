@@ -4,7 +4,7 @@ import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tool
 import { TrendingDown } from 'lucide-react';
 import { PerformanceData } from '../../lib/api';
 import { cn } from '../../lib/utils';
-import { formatCalendarDate } from '@/lib/market_time';
+import { chartDay, formatCalendarDate, formatCalendarDayMonth } from '@/lib/market_time';
 
 interface DrawdownTimelineProps {
     history: PerformanceData[] | null;
@@ -80,7 +80,7 @@ export default function DrawdownTimeline({ history, isLoading }: DrawdownTimelin
                                 dataKey="date"
                                 tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
                                 axisLine={{ stroke: 'hsl(var(--border))' }}
-                                tickFormatter={(v) => (typeof v === 'string' ? v.slice(5) : v)}
+                                tickFormatter={(v) => formatCalendarDayMonth(chartDay(v))}
                                 minTickGap={40}
                             />
                             <YAxis
@@ -106,7 +106,7 @@ export default function DrawdownTimeline({ history, isLoading }: DrawdownTimelin
                                     if (!active || !payload || !payload.length) return null;
                                     return (
                                         <div className="bg-background/98 backdrop-blur-2xl p-3 rounded-xl border border-border/60 shadow-2xl">
-                                            <p className="font-medium text-foreground mb-1 text-sm">{label}</p>
+                                            <p className="font-medium text-foreground mb-1 text-sm">{formatCalendarDate(chartDay(label ?? ''))}</p>
                                             <div className="flex items-center gap-2 text-xs">
                                                 <span className="w-2 h-2 rounded-full bg-red-500" />
                                                 <span className="text-muted-foreground">Drawdown:</span>

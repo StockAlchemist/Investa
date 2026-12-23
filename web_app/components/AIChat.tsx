@@ -103,7 +103,7 @@ export default function AIChat() {
         return (
             <button
                 onClick={() => setIsOpen(true)}
-                className="fixed bottom-20 md:bottom-6 right-6 w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-lg shadow-black/15 flex items-center justify-center hover:bg-primary-hover active:scale-95 transition-all z-50 group overflow-hidden"
+                className="fixed bottom-20 md:bottom-6 right-6 w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-lg shadow-black/15 flex items-center justify-center hover:bg-primary-hover active:scale-95 transition-all z-40 group overflow-hidden"
                 aria-label="Open Investa AI Chat"
             >
                 <div className="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity" />

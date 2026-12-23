@@ -81,7 +81,7 @@ struct TransactionsView: View {
     }
 
     private func displayQty(for tx: Transaction) -> String {
-        shouldHideQtyAndPrice(for: tx) ? "-" : Fmt.number(tx.quantity)
+        shouldHideQtyAndPrice(for: tx) ? "-" : Fmt.shares(tx.quantity)
     }
 
     private func displayPrice(for tx: Transaction) -> String {
@@ -206,6 +206,7 @@ struct TransactionsView: View {
                 header
                 Divider()
                 if let error = viewModel.errorMessage { errorBanner(error) }
+                if let status = viewModel.statusMessage { statusBanner(status) }
                 VStack(spacing: 16) {
                     TxKpiStrip(transactions: sorted, preferredCurrency: cur)
                     if let status = viewModel.ibkrSyncStatus { ibkrSyncBanner(status) }
@@ -237,6 +238,7 @@ struct TransactionsView: View {
             header
             Divider()
             if let error = viewModel.errorMessage { errorBanner(error) }
+            if let status = viewModel.statusMessage { statusBanner(status) }
             contentBody
         }
         .macMinSize(width: 820, height: 560)
@@ -613,7 +615,7 @@ struct TransactionsView: View {
                         Text(tx.type).appFont(.caption2.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 2).background(.quaternary, in: Capsule())
                         Spacer()
                         if tx.quantity != 0 {
-                            Text("\(Fmt.number(tx.quantity))").appFont(.caption).monospacedDigit().foregroundStyle(.secondary)
+                            Text(Fmt.shares(tx.quantity)).appFont(.caption).monospacedDigit().foregroundStyle(.secondary)
                         }
                     }
                     pendingAccountPicker(tx)
@@ -652,7 +654,7 @@ struct TransactionsView: View {
                     } else {
                         Text(tx.symbol).fontWeight(.medium).frame(width: 70, alignment: .leading)
                     }
-                    Text(Fmt.number(tx.quantity)).monospacedDigit().frame(width: 60, alignment: .trailing)
+                    Text(Fmt.shares(tx.quantity)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: 60, alignment: .trailing)
                     Text(Fmt.currency(tx.totalAmount, code: tx.localCurrency)).monospacedDigit().frame(width: 100, alignment: .trailing)
                     pendingAccountPicker(tx).frame(minWidth: 140, maxWidth: 220)
                     Spacer()
@@ -876,13 +878,13 @@ struct TransactionsView: View {
                             Text(Self.rowTitle(tx))
                                 .appFont(.subheadline.weight(.bold))
                                 .foregroundStyle(.brand)
-                                .lineLimit(1)
+                                .lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .buttonStyle(.plain)
                     } else {
                         Text(Self.rowTitle(tx))
                             .appFont(.subheadline.weight(.bold))
-                            .lineLimit(1)
+                            .lineLimit(1).minimumScaleFactor(0.7)
                     }
                     Spacer(minLength: 4)
                     Text(Fmt.currency(tx.displayTotalAmount, code: tx.localCurrency))
@@ -931,7 +933,7 @@ struct TransactionsView: View {
                     Text(tx.account)
                         .appFont(.caption2)
                         .foregroundStyle(.tertiary)
-                        .lineLimit(1)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                     
                     PopoverMenu(minWidth: 160) {
                         MenuRow(title: "Edit", systemImage: "pencil") { editing = tx }
@@ -977,6 +979,21 @@ struct TransactionsView: View {
         HStack { Image(systemName: "exclamationmark.triangle.fill"); Text(message); Spacer(); Button("Retry") { reload() } }
             .appFont(.callout).padding(12).foregroundStyle(.down)
             .background(.down.opacity(0.12), in: RoundedRectangle(cornerRadius: 8)).padding(.horizontal, 20).padding(.top, 12)
+    }
+
+    /// The outcome of an import ("Imported 12 transactions."). Neutral ink on
+    /// the inset ground, not the loss colour: nothing went wrong.
+    private func statusBanner(_ message: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "info.circle")
+            Text(message).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button { viewModel.statusMessage = nil } label: { Image(systemName: "xmark") }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+        }
+        .appFont(.callout).padding(12).foregroundStyle(Color.ink2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.inset, in: RoundedRectangle(cornerRadius: 8)).padding(.horizontal, 20).padding(.top, 12)
     }
 
     // MARK: - Actions

@@ -43,6 +43,9 @@ final class StockDetailViewModel: ObservableObject {
     @Published var errorMessage: String?
 
     let currency: String
+    /// The global account selection (`AppState.accountsQuery`): nil for the
+    /// whole book. The web's stock detail scopes the same three calls by it.
+    let accounts: [String]?
     private let api: APIClient
     private var statementCache: [StatementPeriod: FinancialsResponse] = [:]
     private var ratioCache: [StatementPeriod: RatiosResponse] = [:]
@@ -52,10 +55,18 @@ final class StockDetailViewModel: ObservableObject {
     /// never stop for exactly the holdings that can never have one.
     private var trackRecordRequested = false
 
-    init(symbol: String, currency: String = "USD", api: APIClient = .shared) {
+    init(symbol: String, currency: String = "USD", accounts: [String]? = nil, api: APIClient = .shared) {
         self.symbol = symbol
         self.currency = currency
+        self.accounts = accounts
         self.api = api
+    }
+
+    /// Display currency plus the account filter: the scope of every call that
+    /// reads the user's own position (`/holdings`, `/stock/{symbol}/position`,
+    /// `/stock/{symbol}/position_history`).
+    var positionScopeQuery: [URLQueryItem] {
+        [URLQueryItem(name: "currency", value: currency)] + APIClient.arrayQuery("accounts", accounts)
     }
 
     func loadAll() async {
@@ -64,11 +75,12 @@ final class StockDetailViewModel: ObservableObject {
         async let f: Fundamentals = api.get("/fundamentals/\(symbol)")
         async let iv: IntrinsicValueResponse = api.get("/intrinsic_value/\(symbol)")
         async let e: [EarningsDate] = api.get("/earnings_dates/\(symbol)")
-        async let h: [Holding] = api.get("/holdings", query: [URLQueryItem(name: "currency", value: currency)])
-        async let pos: StockPositionResponse = api.get("/stock/\(symbol)/position", query: [URLQueryItem(name: "currency", value: currency)])
+        let scope = positionScopeQuery
+        async let h: [Holding] = api.get("/holdings", query: scope)
+        async let pos: StockPositionResponse = api.get("/stock/\(symbol)/position", query: scope)
         async let r: RatiosResponse = api.get("/ratios/\(symbol)", query: [URLQueryItem(name: "period_type", value: ratiosPeriod.rawValue)])
         async let dq: DataQualityResponse = api.get("/data_quality", query: [URLQueryItem(name: "symbols", value: symbol)])
-        do { fundamentals = try await f } catch { errorMessage = (error as? APIError)?.errorDescription }
+        do { fundamentals = try await f } catch { errorMessage = APIError.screenMessage(for: error) }
         do { intrinsic = try await iv } catch { print("Intrinsic error: \(error)") }
         do { earnings = try await e } catch {}
         do { positionData = try await pos } catch { print("Position error: \(error)") }
@@ -100,10 +112,7 @@ final class StockDetailViewModel: ObservableObject {
         isLoadingPositionHistory = true
         defer { isLoadingPositionHistory = false }
 
-        var query = [
-            URLQueryItem(name: "currency", value: currency),
-            URLQueryItem(name: "period", value: p)
-        ]
+        var query = positionScopeQuery + [URLQueryItem(name: "period", value: p)]
         for b in bm {
             query.append(URLQueryItem(name: "benchmarks", value: b))
         }
@@ -199,7 +208,7 @@ final class StockDetailViewModel: ObservableObject {
 
     /// AI analysis is expensive, so it's loaded on demand.
     func loadAnalysis(force: Bool = false) async {
-        isLoadingAnalysis = true
+        isLoadingAnalysis = true; errorMessage = nil
         defer { isLoadingAnalysis = false }
         do {
             analysis = try await api.get(
@@ -209,9 +218,7 @@ final class StockDetailViewModel: ObservableObject {
             if let reviewed = ReviewedScore(symbol: symbol, review: analysis) {
                 NotificationCenter.default.post(name: .aiReviewLoaded, object: reviewed)
             }
-        } catch let error as APIError {
-            errorMessage = error.errorDescription
-        } catch { errorMessage = error.localizedDescription }
+        } catch { errorMessage = APIError.screenMessage(for: error) }
         // A regenerate archives the review it replaced: re-read the list.
         if analysis?.summary != nil { await loadEarlierReviews() }
     }

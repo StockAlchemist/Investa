@@ -23,10 +23,7 @@ final class WatchlistViewModel: ObservableObject {
         do {
             items = try await api.get("/watchlist",
                 query: [URLQueryItem(name: "currency", value: currency), URLQueryItem(name: "id", value: String(activeId))])
-        } catch let error as APIError {
-            if case .unauthorized = error { return }
-            errorMessage = error.errorDescription
-        } catch { errorMessage = error.localizedDescription }
+        } catch { errorMessage = APIError.screenMessage(for: error) }
     }
 
     func add(symbol: String, note: String, currency: String) async {
@@ -74,6 +71,7 @@ struct WatchlistView: View {
     @State private var newListName = ""
     @State private var renaming = false
     @State private var renameName = ""
+    @State private var confirmingDeleteList = false
     @State private var editingNoteSymbol: String?
     @State private var editNoteText = ""
 
@@ -109,6 +107,7 @@ struct WatchlistView: View {
         ScrollView {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 16) {
+                    if let error = viewModel.errorMessage { errorBanner(error) }
                     listSelector
                     if !viewModel.items.isEmpty { WatchlistKpiStrip(items: viewModel.items) }
                     card
@@ -128,6 +127,7 @@ struct WatchlistView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    if let error = viewModel.errorMessage { errorBanner(error) }
                     listSelector
                     if !viewModel.items.isEmpty { WatchlistKpiStrip(items: viewModel.items) }
                     card
@@ -144,6 +144,21 @@ struct WatchlistView: View {
             Task { await viewModel.loadItems(currency: cur) }
         }
         #endif
+    }
+
+    /// A load the server refused with its own reason. Connection and server
+    /// failures are already a toast, so the view model leaves those out.
+    private func errorBanner(_ message: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+            Text(message).fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button("Retry") { Task { await viewModel.loadLists(); await viewModel.loadItems(currency: cur) } }
+        }
+        .appFont(.callout)
+        .padding(12)
+        .background(.down.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        .foregroundStyle(.down)
     }
 
     // MARK: - List selector
@@ -222,8 +237,12 @@ struct WatchlistView: View {
                         Button { renameName = currentListName; renaming = true } label: { Image(systemName: "pencil") }.buttonStyle(.borderless)
                     }
                     if viewModel.watchlists.count > 1 {
-                        Button { Task { await viewModel.deleteList(currency: cur) } } label: { Image(systemName: "trash") }
+                        Button { confirmingDeleteList = true } label: { Image(systemName: "trash") }
                             .buttonStyle(.borderless).foregroundStyle(.down)
+                            .alert("Delete watchlist \"\(currentListName)\"?", isPresented: $confirmingDeleteList) {
+                                Button("Delete", role: .destructive) { Task { await viewModel.deleteList(currency: cur) } }
+                                Button("Cancel", role: .cancel) {}
+                            } message: { Text("This action cannot be undone.") }
                     }
                 }
                 Spacer()
@@ -463,9 +482,9 @@ struct WatchlistKpiStrip: View {
         let opportunities = items.filter { ($0.marginOfSafety ?? 0) > 0 }.count
         return KpiRow(count: 5, minTileWidth: 140) {
             tile("Symbols", "\(items.count)", "tracked", .primary)
-            tile("Avg Day Change", avg.map { Fmt.percent($0) } ?? "–", nil, Fmt.tint(for: avg))
-            tileWithSymbol("Best Today", best.map { Fmt.percent($0.1) } ?? "–", best?.0, Color.up)
-            tileWithSymbol("Worst Today", worst.map { Fmt.percent($0.1) } ?? "–", worst?.0, Color.down)
+            tile("Avg day change", avg.map { Fmt.percent($0) } ?? "–", nil, Fmt.tint(for: avg))
+            tileWithSymbol("Best today", best.map { Fmt.percent($0.1) } ?? "–", best?.0, Color.up)
+            tileWithSymbol("Worst today", worst.map { Fmt.percent($0.1) } ?? "–", worst?.0, Color.down)
             tile("Opportunities", "\(opportunities)", "below fair value", opportunities > 0 ? Color.up : .primary)
         }
         .padding(16)
@@ -474,8 +493,7 @@ struct WatchlistKpiStrip: View {
     }
     private func tile(_ label: String, _ value: String, _ sub: String?, _ tone: Color) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            SectionLabel(title: label)
-                .minimumScaleFactor(0.7)
+            KpiLabel(title: label)
             Text(value).appFont(.title3.bold()).foregroundStyle(tone)
             if let sub { Text(sub).appFont(.caption2).foregroundStyle(.secondary) }
         }
@@ -483,8 +501,7 @@ struct WatchlistKpiStrip: View {
     }
     private func tileWithSymbol(_ label: String, _ value: String, _ symbol: String?, _ tone: Color) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            SectionLabel(title: label)
-                .minimumScaleFactor(0.7)
+            KpiLabel(title: label)
             Text(value).appFont(.title3.bold()).foregroundStyle(tone)
             if let symbol {
                 Button {

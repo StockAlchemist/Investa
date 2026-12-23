@@ -3,6 +3,7 @@ import React, { useMemo } from 'react';
 import { Calendar, TrendingUp, Wallet, CalendarClock, Percent, Receipt, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 import { Dividend } from '../../lib/api';
 import { formatCompactNumber, cn } from '../../lib/utils';
+import { incomeDay, incomeWindow } from '../../lib/income_window';
 
 interface IncomeKpiStripProps {
     dividends: Dividend[];
@@ -51,16 +52,10 @@ export default function IncomeKpiStrip({
     dividendYield,
 }: IncomeKpiStripProps) {
     const metrics = useMemo(() => {
-        const now = new Date();
-        const currentYear = now.getFullYear();
-
-        // "Same point in the prior year" cutoff — used so YoY YTD isn't biased
-        // by the partial year-to-date window comparing against a full prior year.
-        const priorCutoff = new Date(now);
-        priorCutoff.setFullYear(currentYear - 1);
-
-        const oneYearAgo = new Date(now);
-        oneYearAgo.setFullYear(now.getFullYear() - 1);
+        // The year and the twelve-month cutoff are the market's, not the
+        // device's. Prior YTD stops at "the same point in the prior year", so
+        // YoY isn't biased by a partial year compared against a full one.
+        const win = incomeWindow();
 
         let ytd = 0;
         let priorYtd = 0;
@@ -70,21 +65,21 @@ export default function IncomeKpiStrip({
         let totalTax = 0;
 
         for (const div of dividends) {
-            const d = new Date(div.Date);
-            if (isNaN(d.getTime())) continue;
+            const day = incomeDay(div.Date);
+            if (!day) continue;
             const gross = div.DividendAmountDisplayCurrency || 0;
             const tax = div.TaxAmountDisplayCurrency || 0;
 
             totalGross += gross;
             totalTax += tax;
 
-            if (d.getFullYear() === currentYear) {
+            if (win.isYtd(day)) {
                 ytd += gross;
-            } else if (d.getFullYear() === currentYear - 1 && d <= priorCutoff) {
+            } else if (win.isPriorYtd(day)) {
                 priorYtd += gross;
             }
 
-            if (d >= oneYearAgo) {
+            if (win.isTrailing12m(day)) {
                 trailing12m += gross;
                 trailing12mTax += tax;
             }
@@ -111,7 +106,7 @@ export default function IncomeKpiStrip({
         <div className="metric-card p-4">
             <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 lg:grid-cols-4 xl:flex xl:gap-0 xl:divide-x xl:divide-border/60">
                 <KpiTile
-                    label="YTD Received"
+                    label="YTD received"
                     value={fmt(metrics.ytd)}
                     sub={
                         metrics.yoyPct != null ? (
@@ -140,7 +135,7 @@ export default function IncomeKpiStrip({
                     icon={TrendingUp}
                 />
                 <KpiTile
-                    label="Avg Monthly"
+                    label="Avg monthly"
                     value={fmt(metrics.avgMonthly)}
                     sub="trailing 12M ÷ 12"
                     tone="neutral"
@@ -157,7 +152,7 @@ export default function IncomeKpiStrip({
                 )}
                 {dividendYield != null && (
                     <KpiTile
-                        label="Annual Yield"
+                        label="Annual yield"
                         value={`${dividendYield.toFixed(2)}%`}
                         sub="on current portfolio"
                         tone="neutral"
@@ -166,7 +161,7 @@ export default function IncomeKpiStrip({
                 )}
                 {metrics.taxEfficiency != null && (
                     <KpiTile
-                        label="Tax Efficiency"
+                        label="Tax efficiency"
                         value={`${metrics.taxEfficiency.toFixed(0)}%`}
                         sub={`${fmt(metrics.totalTax)} paid · trailing 12M`}
                         tone={metrics.taxEfficiency >= 85 ? 'pos' : metrics.taxEfficiency >= 70 ? 'warn' : 'neg'}

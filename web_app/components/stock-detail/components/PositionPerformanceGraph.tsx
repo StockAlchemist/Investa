@@ -26,6 +26,7 @@ import {
     StockPositionHistoryPoint,
 } from '@/lib/api';
 import { formatCurrency, formatCompactNumber, cn } from '@/lib/utils';
+import { formatCalendarDate, formatCalendarDayMonth, formatCalendarMonthYear } from '@/lib/market_time';
 import { Skeleton } from '@/components/ui/skeleton';
 
 interface PositionPerformanceGraphProps {
@@ -47,6 +48,12 @@ const PERIOD_OPTIONS = [
     { label: '5Y', value: '5y' },
     { label: 'ALL', value: 'all' },
 ] as const;
+
+/** An x-axis label for a point's `YYYY-MM-DD`: `05 Aug` on the short periods,
+ *  `Aug 2026` on the long ones, as the native chart labels them. */
+export function formatPositionAxisDate(date: string, period: string): string {
+    return ['1m', '3m', '6m'].includes(period) ? formatCalendarDayMonth(date) : formatCalendarMonthYear(date);
+}
 
 const BENCHMARK_OPTIONS = [
     { name: 'S&P 500', color: '#C8921E' },
@@ -94,7 +101,7 @@ const CustomTooltip: React.FC<CustomTooltipProps> = ({
             <div className="flex items-center justify-between gap-3 pb-1.5 border-b border-border/50">
                 <span className="font-semibold text-foreground flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
-                    {label}
+                    {formatCalendarDate(label)}
                 </span>
                 {shares > 0 ? (
                     <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
@@ -238,16 +245,11 @@ export const PositionPerformanceGraph: React.FC<PositionPerformanceGraphProps> =
 
     // Determine current/latest point metrics for header badge
     const latestPoint = hasData ? historyData[historyData.length - 1] : null;
-    const firstPoint = hasData ? historyData[0] : null;
 
-    const valueDelta =
-        latestPoint && firstPoint
-            ? latestPoint.value - firstPoint.value
-            : 0;
-    const valueDeltaPct =
-        firstPoint && firstPoint.value > 1e-6
-            ? (valueDelta / firstPoint.value) * 100
-            : 0;
+    // Value view: the open position's unrealized gain, the figure the native
+    // badge shows. Last value minus first would count a purchase as a gain.
+    const unrealizedGain = latestPoint?.unrealized_gain ?? 0;
+    const unrealizedGainPct = latestPoint?.unrealized_gain_pct ?? 0;
     const periodReturnPct = latestPoint ? latestPoint.return_pct : 0;
 
     // Determine min and max for Y-Axis domain
@@ -274,7 +276,7 @@ export const PositionPerformanceGraph: React.FC<PositionPerformanceGraphProps> =
     }, [historyData, view, selectedBenchmarks]);
 
     const isOverallPositive =
-        view === 'value' ? valueDelta >= 0 : periodReturnPct >= 0;
+        view === 'value' ? unrealizedGain >= 0 : periodReturnPct >= 0;
 
     return (
         <div className="bg-card border border-border/50 rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs">
@@ -321,10 +323,10 @@ export const PositionPerformanceGraph: React.FC<PositionPerformanceGraphProps> =
                                 >
                                     {view === 'value' ? (
                                         <>
-                                            {valueDelta >= 0 ? '+' : ''}
-                                            {formatCurrency(valueDelta, currency)} (
-                                            {valueDeltaPct >= 0 ? '+' : ''}
-                                            {valueDeltaPct.toFixed(2)}%)
+                                            {unrealizedGain >= 0 ? '+' : ''}
+                                            {formatCurrency(unrealizedGain, currency)} (
+                                            {unrealizedGainPct >= 0 ? '+' : ''}
+                                            {unrealizedGainPct.toFixed(2)}%)
                                         </>
                                     ) : (
                                         <>
@@ -460,6 +462,7 @@ export const PositionPerformanceGraph: React.FC<PositionPerformanceGraphProps> =
                                     tickLine={false}
                                     axisLine={false}
                                     tick={{ fontSize: 10, fill: 'currentColor', opacity: 0.6 }}
+                                    tickFormatter={(v) => formatPositionAxisDate(v, period)}
                                     minTickGap={40}
                                 />
                                 <YAxis
@@ -516,6 +519,7 @@ export const PositionPerformanceGraph: React.FC<PositionPerformanceGraphProps> =
                                     tickLine={false}
                                     axisLine={false}
                                     tick={{ fontSize: 10, fill: 'currentColor', opacity: 0.6 }}
+                                    tickFormatter={(v) => formatPositionAxisDate(v, period)}
                                     minTickGap={40}
                                 />
                                 <YAxis

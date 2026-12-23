@@ -289,9 +289,15 @@ struct PositionHistoryChartView: View {
         }
     }
 
-    private func formatXDate(_ d: Date) -> String {
+    private func formatXDate(_ d: Date) -> String { Self.formatXDate(d, period: period) }
+
+    /// The axis label for a point's day. The points are calendar days at UTC
+    /// midnight (`MarketTime.calendarDay`), so they are read back in UTC: on
+    /// New York's clock each falls on the evening before, which labelled
+    /// 05 Aug as `04 Aug` and 01 Jan 2026 as `Dec 2025`.
+    static func formatXDate(_ d: Date, period: String) -> String {
         let pattern = ["1m", "3m", "6m"].contains(period.lowercased()) ? "dd MMM" : "MMM yyyy"
-        return MarketTime.formatter(pattern, timeZone: MarketTime.defaultZone).string(from: d)
+        return MarketTime.formatter(pattern, timeZone: MarketTime.utc).string(from: d)
     }
 
     private var chart: some View {

@@ -27,7 +27,8 @@ import {
     CapitalGain
 } from '../lib/api';
 import { formatCurrency } from '../lib/utils';
-import { chartDay, formatCalendarDate, formatCalendarDayMonth, formatMarketTime } from '../lib/market_time';
+import { DEFAULT_MARKET_TIMEZONE, chartDay, formatCalendarDate, formatCalendarDayMonth, formatMarketTime, marketToday } from '../lib/market_time';
+import { lastSessionPoints } from '../lib/market_session';
 
 // --- Types ---
 interface StockPriceChartProps {
@@ -261,28 +262,19 @@ export default function StockPriceChart({ symbol, currency, avgCost, hidePrice, 
         // Simple cutoff logic
         switch (period) {
             case '1d':
-                // For 1d, we just want today (or last trading day). 
-                // However, our backend 1d logic usually returns strict 9:30-16:00 of *latest* day.
-                // If we fetched 5d, we have 5 days. We want only the last day.
-                // Let's take the date string of the last point and filter by that?
-                if (processed.length > 0) {
-                    const lastDate = new Date(processed[processed.length - 1].timestamp);
-                    // Create midnight of that day in local or NY?
-                    // Safe bet: Last 390 minutes (6.5 hours)?
-                    // Better: Same Year-Month-Day as last point.
-                    // Filter where date string starts with lastYMD
-                    // But date object comparison is safer.
-                    const startOfDay = new Date(lastDate);
-                    startOfDay.setHours(0, 0, 0, 0);
-                    cutoffTime = startOfDay.getTime();
-                }
+                // We fetched 5d (see fetchParams); keep only the last session,
+                // by New York's day. Device midnight cuts the session at noon
+                // New York time for a viewer in Bangkok.
+                processed = lastSessionPoints(processed);
                 break;
             case '5d': cutoffTime = now.getTime() - (5 * 24 * 60 * 60 * 1000); break;
             case '1m': cutoffTime = now.getTime() - (30 * 24 * 60 * 60 * 1000); break;
             case '3m': cutoffTime = now.getTime() - (90 * 24 * 60 * 60 * 1000); break;
             case '6m': cutoffTime = now.getTime() - (180 * 24 * 60 * 60 * 1000); break;
             case 'ytd':
-                cutoffTime = new Date(now.getFullYear(), 0, 1).getTime();
+                // The market's year: on 1 Jan in Bangkok, New York is still in
+                // December. Daily bars sit at UTC midnight, so the year starts there.
+                cutoffTime = Date.parse(`${marketToday(DEFAULT_MARKET_TIMEZONE).slice(0, 4)}-01-01T00:00:00Z`);
                 break;
             case '1y': cutoffTime = now.getTime() - (365 * 24 * 60 * 60 * 1000); break;
             case '3y': cutoffTime = now.getTime() - (3 * 365 * 24 * 60 * 60 * 1000); break;

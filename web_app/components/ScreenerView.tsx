@@ -125,7 +125,7 @@ const ScreenerView: React.FC<ScreenerViewProps> = ({ currency }) => {
     return (
         <div className="space-y-6 animate-in fade-in duration-500">
             {/* Below md the PageHeader title is hidden, so the screen names itself here. */}
-            <h2 className="md:hidden text-2xl font-bold tracking-tight text-foreground">
+            <h2 className="md:hidden page-title text-[28px] leading-8 text-foreground">
                 Screener
             </h2>
             <p className="text-muted-foreground text-sm max-w-3xl">

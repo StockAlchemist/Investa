@@ -150,21 +150,21 @@ export default function KpiStrip({ data, summary, riskMetrics = null, benchmarks
                     icon={TrendingUp}
                 />
                 <KpiTile
-                    label="Win Rate"
+                    label="Win rate"
                     value={metrics.winRate != null ? `${metrics.winRate.toFixed(0)}%` : '–'}
                     sub="of months"
                     tone={(metrics.winRate ?? 0) >= 50 ? 'pos' : 'warn'}
                     icon={Target}
                 />
                 <KpiTile
-                    label="Best Month"
+                    label="Best month"
                     value={metrics.best ? formatPct(metrics.best.value) : '–'}
                     sub={metrics.best ? fmtMonth(metrics.best.date) : undefined}
                     tone="pos"
                     icon={Trophy}
                 />
                 <KpiTile
-                    label="Worst Month"
+                    label="Worst month"
                     value={metrics.worst ? formatPct(metrics.worst.value) : '–'}
                     sub={metrics.worst ? fmtMonth(metrics.worst.date) : undefined}
                     tone="neg"

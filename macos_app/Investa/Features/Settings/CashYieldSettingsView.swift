@@ -110,16 +110,37 @@ struct CashYieldSettingsView: View {
         return list.isEmpty ? accounts.filter { $0 != "All Accounts" } : list
     }
 
+    private func cashRows(for account: String) -> [Holding] {
+        holdings.filter { $0.account == account && ($0.symbol.uppercased().contains("CASH") || $0.symbol.uppercased() == "$CASH") }
+    }
+
     private func cashBalance(for account: String) -> Double {
-        let accHoldings = holdings.filter { $0.account == account && ($0.symbol.uppercased().contains("CASH") || $0.symbol.uppercased() == "$CASH") }
-        return accHoldings.compactMap { $0.marketValue(currency: appState.displayCurrency) }.reduce(0, +)
+        cashRows(for: account).compactMap { $0.marketValue(currency: appState.displayCurrency) }.reduce(0, +)
+    }
+
+    /// The currency the threshold is stored in: the account's own, not the
+    /// display currency the balance beside it is shown in.
+    private func thresholdCurrency(for account: String) -> String {
+        cashRows(for: account).first?.string("Local Currency")
+            ?? appState.accountCurrencyMap[account]
+            ?? appState.displayCurrency
+    }
+
+    /// Interest on the balance above the exempt threshold. The threshold is in
+    /// the account's currency and the balance in the display currency, so the
+    /// threshold is converted with the cash row's own rate first, exactly as
+    /// the backend's income estimate does.
+    static func estimatedInterest(balance: Double, threshold: Double, fxRate: Double?, ratePct: Double) -> Double {
+        max(0, balance - threshold * (fxRate ?? 1)) * (ratePct / 100.0)
     }
 
     private func cashYieldCard(_ acc: String) -> some View {
         let balance = cashBalance(for: acc)
         let rate = rates[acc] ?? 0.0
         let threshold = thresholds[acc] ?? 0.0
-        let interest = max(0, balance - threshold) * (rate / 100.0)
+        let interest = Self.estimatedInterest(
+            balance: balance, threshold: threshold,
+            fxRate: cashRows(for: acc).first?.double("fx_rate"), ratePct: rate)
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -164,7 +185,7 @@ struct CashYieldSettingsView: View {
                 }
 
                 HStack {
-                    Text("Exempt Threshold (\(appState.displayCurrency))")
+                    Text("Exempt Threshold (\(thresholdCurrency(for: acc)))")
                         .appFont(.subheadline)
                         .foregroundStyle(.secondary)
                     Spacer()

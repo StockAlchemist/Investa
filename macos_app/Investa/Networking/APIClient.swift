@@ -152,7 +152,10 @@ final class APIClient: Sendable {
                 lastResponse = http
 
                 if http.statusCode == 401 {
-                    NotificationCenter.default.post(name: .authExpired, object: nil)
+                    // Says which credential was rejected: a request sent before
+                    // a new login still carries the old token, and its 401 is
+                    // not about the session that replaced it.
+                    NotificationCenter.default.post(name: .authExpired, object: request.value(forHTTPHeaderField: "Authorization"))
                     throw APIError.unauthorized
                 }
 

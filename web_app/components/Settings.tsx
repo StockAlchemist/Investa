@@ -53,7 +53,7 @@ export default function Settings({
     return (
         <div className="pb-20 max-w-7xl mx-auto px-4 md:px-8">
             {/* Below md the PageHeader title is hidden, so the screen names itself here. */}
-            <h2 className="md:hidden text-2xl font-bold tracking-tight text-foreground mb-5">Settings</h2>
+            <h2 className="md:hidden page-title text-[28px] leading-8 text-foreground mb-5">Settings</h2>
 
             <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start">
                 {/* Category rail — vertical at lg+, one horizontal row of chips below it. */}
@@ -95,7 +95,7 @@ export default function Settings({
                 </nav>
 
                 {/* Cards sit on the page ground — no panel, no glass, no banner. */}
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 min-w-0 w-full">
                     {!settings && (
                         <div className="flex flex-col items-center justify-center py-20 text-muted-foreground animate-in fade-in duration-300">
                             <Loader2 className="w-8 h-8 animate-spin mb-3 text-primary" />

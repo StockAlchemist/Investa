@@ -100,7 +100,7 @@ test('dashboard shows current figures while historical returns finish and polls 
     await page.goto('/');
     await expect(page.getByText('$125,450.00').first()).toBeVisible();
     await expect(page.getByText('No portfolio data yet')).toHaveCount(0);
-    await expect(page.getByText('32.10%', { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('+32.10%', { exact: true }).first()).toBeVisible({ timeout: 15000 });
     expect(summaryRequests).toBeGreaterThanOrEqual(3);
     await expect(page.getByRole('alert').filter({ hasText: 'Could not load your portfolio.' })).toHaveCount(0);
 });

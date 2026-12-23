@@ -4,6 +4,7 @@ import SwiftUI
 /// the login screen or the dashboard.
 struct RootView: View {
     @EnvironmentObject private var auth: AuthViewModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var sharedURL: URL?
     @State private var shareRevision = UUID()
 
@@ -29,6 +30,13 @@ struct RootView: View {
         .onOpenURL { url in if ViewNavigation(url: url) != nil { sharedURL = url; shareRevision = UUID() } }
         .task {
             await auth.restoreSession()
+        }
+        // A launch off the tailnet keeps the token but lands on the login
+        // screen. Coming back to the app is the moment the server may be
+        // reachable again, so try the token before asking for the password.
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, auth.canRetryRestore else { return }
+            Task { await auth.restoreSession() }
         }
     }
 }

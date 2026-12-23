@@ -47,7 +47,7 @@ struct PerformancePoint: Codable, Sendable, Identifiable {
     /// point (a sign they are not the same portfolio).
     static func withLiveDailyPoint(_ points: [PerformancePoint], liveValue: Double?, today: String) -> [PerformancePoint] {
         guard let live = liveValue, live.isFinite, live > 0, let last = points.last,
-              !last.date.contains(":"), last.value > 0 else { return points }
+              isDailyStamp(last.date), last.value > 0 else { return points }
         let lastDay = String(last.date.prefix(10))
         guard lastDay <= today else { return points }
         let sameDay = lastDay == today
@@ -66,6 +66,16 @@ struct PerformancePoint: Codable, Sendable, Identifiable {
         raw["drawdown"] = drawdown.map { JSONValue.double($0) }
         let point = PerformancePoint(date: date, value: live, twr: twr, drawdown: drawdown, raw: raw)
         return head + [point]
+    }
+
+    /// Whether a point's date is a daily one: a bare `yyyy-MM-dd`, or that day
+    /// at UTC midnight, which is the shape `/history` sends
+    /// (`2026-12-07T00:00:00+00:00`). Looking for a colon is not the test: the
+    /// daily stamp has one.
+    static func isDailyStamp(_ date: String) -> Bool {
+        guard date.count >= 10 else { return false }
+        let tail = String(date.dropFirst(10))
+        return tail.isEmpty || ["T00:00:00", "T00:00:00Z", "T00:00:00+00:00", " 00:00:00"].contains(tail)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -102,10 +112,10 @@ struct PerformancePoint: Codable, Sendable, Identifiable {
     }()
 }
 
-/// What the performance graph plots.
+/// What the performance graph plots, named and ordered as the web's picker.
 enum PerformanceView: String, CaseIterable, Identifiable {
+    case twr = "Return %"
     case value = "Value"
-    case twr = "TWR"
     case drawdown = "Drawdown"
     var id: String { rawValue }
 }

@@ -210,6 +210,20 @@ struct SectionLabel: View {
     }
 }
 
+/// KPI tile label — sentence case above the figure ("Win rate"). Capitals
+/// are `SectionLabel`'s, for section overlines; the twin of the web's KPI
+/// strip label (12px, muted, one line).
+struct KpiLabel: View {
+    let title: String
+    var body: some View {
+        Text(title)
+            .appFont(.system(size: 12))
+            .foregroundStyle(Color.ink3)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+}
+
 /// Ledger badge: a 6pt-radius tag on a tinted fill, no rule — the twin of the
 /// web `Badge`. Gain and loss badges still carry their sign in the text.
 struct SemanticBadge: View {

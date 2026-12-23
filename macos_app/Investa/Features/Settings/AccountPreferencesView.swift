@@ -188,8 +188,10 @@ struct AccountPreferencesView: View {
 
                     if closureDateStr.isEmpty {
                         Button {
-                            let formatter = MarketTime.isoFormatter()
-                            closureMap[acc] = formatter.string(from: Date())
+                            // Today on the market's clock, which is what
+                            // `AppState` compares it with; the device's date
+                            // is tomorrow there on a Bangkok morning.
+                            closureMap[acc] = MarketTime.todayISO()
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "calendar.badge.plus")

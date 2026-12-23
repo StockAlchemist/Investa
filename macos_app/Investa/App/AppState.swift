@@ -59,8 +59,10 @@ final class AppState: ObservableObject {
     @Published var selectedAccounts: Set<String> = []
     @Published var period: Period = .oneYear
     /// Custom date range for the performance graph (used when `period == .custom`).
-    @Published var customFrom: Date = MarketTime.localCalendar.date(byAdding: .year, value: -1, to: Date()) ?? Date()
-    @Published var customTo: Date = Date()
+    /// Both default from today on the market's clock: they are sent as
+    /// `from`/`to`, and the device's date can be a day ahead of New York.
+    @Published var customFrom: Date = MarketTime.localCalendar.date(byAdding: .year, value: -1, to: MarketTime.todayForPicker()) ?? MarketTime.todayForPicker()
+    @Published var customTo: Date = MarketTime.todayForPicker()
     @Published var showClosed: Bool = false
     @Published var benchmarks: [String] = []
     /// Target allocation per bucket (quoteType/sector/country/symbol) → name → %.

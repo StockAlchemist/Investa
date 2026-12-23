@@ -172,6 +172,7 @@ export default function HoldingsTable({ holdings, currency, isLoading = false }:
                 <HoldingsMobileCards
                     mobileViewMode={mobileViewMode}
                     visibleHoldings={visibleHoldings}
+                    groupedHoldings={groupedHoldings}
                     currency={currency}
                     openStockDetail={openStockDetail}
                     expandedCards={expandedCards}

@@ -24,7 +24,8 @@ export default function LazyAIChat() {
         return () => clearTimeout(timer);
     }, []);
 
-    if (!mounted) return null;
+    // Signed out there is no one to chat for, so no launcher on the login page.
+    if (!mounted || !user) return null;
     // Keyed by user: the chat lives in the root layout, above the login screen,
     // so without a remount its messages would carry into the next session.
     return <AIChat key={user?.id ?? 'signed-out'} />;
