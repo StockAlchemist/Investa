@@ -2,6 +2,7 @@ import React from 'react';
 import { ChevronDown, ChevronRight, Layers, PenLine, Save, X } from 'lucide-react';
 import { Holding, Lot } from '../../lib/api';
 import { SortConfig, GroupingOption } from './types';
+import EstimatedPriceMark from './EstimatedPriceMark';
 import { getCellClass, formatHoldingValue } from './holdingsUtils';
 import { getHeatmapClass } from '../../lib/utils';
 import { Skeleton } from '../ui/skeleton';
@@ -344,7 +345,10 @@ export const HoldingsDesktopTable: React.FC<HoldingsDesktopTableProps> = ({
                                                                 )}
                                                             </div>
                                                         ) : (
-                                                            formatValue(val, header)
+                                                            <>
+                                                                {formatValue(val, header)}
+                                                                {header === 'Price' && <EstimatedPriceMark asOf={holding.price_estimated_as_of} />}
+                                                            </>
                                                         )}
                                                     </td>
                                                 );
@@ -489,7 +493,10 @@ export const HoldingsDesktopTable: React.FC<HoldingsDesktopTableProps> = ({
                                                         )}
                                                     </span>
                                                 ) : (
-                                                    formatValue(val, header)
+                                                    <>
+                                                        {formatValue(val, header)}
+                                                        {header === 'Price' && <EstimatedPriceMark asOf={holding.price_estimated_as_of} />}
+                                                    </>
                                                 )}
                                             </td>
                                         );

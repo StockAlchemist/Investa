@@ -219,13 +219,17 @@ async def index_refresh_loop() -> None:
 
 def _refresh_fund_navs_sync() -> int:
     """Top up the Thai fund NAV store. Returns rows written. Run via to_thread."""
-    from fund_nav_sync import top_up  # local import — keeps cold-start fast
+    # local imports — keep cold-start fast
+    from fund_nav_estimate import refresh_estimates
+    from fund_nav_sync import top_up
 
-    try:
-        return sum(top_up().values())
-    except Exception as e:
-        logger.warning(f"Fund NAV top-up failed: {e}")
-        return 0
+    written = 0
+    for step in (top_up, refresh_estimates):
+        try:
+            written += sum(step().values())
+        except Exception as e:
+            logger.warning(f"Fund NAV {step.__name__} failed: {e}")
+    return written
 
 
 async def fund_nav_refresh_loop() -> None:

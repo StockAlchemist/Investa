@@ -58,6 +58,7 @@ def portfolio(monkeypatch):
     monkeypatch.setattr(service, "get_mdp", lambda: None)
     monkeypatch.setattr(service, "is_extended_session_open", lambda: False)
     monkeypatch.setattr(routes, "get_cached_screener_results", lambda _: {})
+    monkeypatch.setattr(routes, "estimated_as_of", lambda: {"OPEN": "2026-03-10"})
     monkeypatch.setattr(service, "_SUMMARY_HISTORY_WAIT_SECONDS", 0.02)
     monkeypatch.setattr(service, "_RAW_SUMMARY_WAIT_SECONDS", 0.5)
     df = pd.DataFrame({"Date": pd.to_datetime(["2025-01-01"]), "Account": ["A"]})
@@ -127,6 +128,7 @@ def test_current_summary_and_holdings_do_not_wait_for_full_history(
             assert len(calls) == 1
             assert [row["Symbol"] for row in holdings] == ["OPEN"]
             assert holdings[0]["lots"] == [{"quantity": 2}]
+            assert holdings[0]["price_estimated_as_of"] == "2026-03-10"
             finish.set()
             await asyncio.gather(
                 *list(service._PORTFOLIO_HISTORY_CACHE._inflight.values())

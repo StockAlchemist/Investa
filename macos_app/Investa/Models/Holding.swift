@@ -28,6 +28,14 @@ struct Holding: Codable, Sendable, Identifiable {
     var totalReturnPct: Double? { double("Total Return %") }
     var irrPct: Double? { double("IRR (%)") }
 
+    /// Why this price is only an estimate, or nil for an ordinary price. The
+    /// wording matches the web's `estimatedPriceNote`.
+    var estimatedPriceNote: String? {
+        guard let asOf = string("price_estimated_as_of"), !asOf.isEmpty else { return nil }
+        return "Estimated for \(MarketTime.formatted(asOf)) from the retail fund that runs the same strategy, "
+            + "adjusted to the price of your last contribution."
+    }
+
     /// Resolve a currency-suffixed column such as `"Market Value (USD)"`.
     /// Falls back to the unsuffixed key if the suffixed one is absent.
     func currencyValue(_ base: String, currency: String) -> Double? {

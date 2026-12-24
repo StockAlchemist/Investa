@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -86,6 +86,35 @@ describe('mobile holding card', () => {
         // ...and collapsing puts it away again.
         await user.click(cards.getByTitle('Hide GOOG details'));
         expect(cards.queryByText('15 Lots')).not.toBeInTheDocument();
+    });
+});
+
+describe('estimated price', () => {
+    // Expanded cards are remembered between renders.
+    beforeEach(() => localStorage.clear());
+
+    const renderOne = (extra: Partial<Holding>) => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        return render(
+            <QueryClientProvider client={client}>
+                <HoldingsTable holdings={[{ ...holding(), ...extra } as Holding]} currency="USD" />
+            </QueryClientProvider>,
+        );
+    };
+
+    it('is marked and explained, with its date in the house notation', async () => {
+        const { container } = renderOne({ price_estimated_as_of: '2026-03-05' });
+        const cards = within(cardView(container));
+        await userEvent.setup().click(cards.getByTitle('Show GOOG details'));
+
+        expect(cards.getByText('est.')).toBeInTheDocument();
+        expect(cards.getByText(/Estimated for 05 Mar 2026/)).toBeInTheDocument();
+    });
+
+    it('leaves an ordinary price unmarked', async () => {
+        const { container, queryByText } = renderOne({});
+        await userEvent.setup().click(within(cardView(container)).getByTitle('Show GOOG details'));
+        expect(queryByText('est.')).not.toBeInTheDocument();
     });
 });
 

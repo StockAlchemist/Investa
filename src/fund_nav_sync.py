@@ -97,10 +97,10 @@ TALIS_FUND_CODES = {
 # fifteen years of monthly contributions. Not enough to value a position with,
 # and worse than nothing if it were mistaken for a real series.
 #
-# What prices them instead: nothing here. Their override entry carries metadata
-# and no `price`, so the engine falls through to the ledger's own transaction
-# prices — which for a monthly contribution plan *are* the sub-policy's NAV on
-# each contribution date, carried forward between them.
+# What prices them instead: the ledger's own transaction prices, which for a
+# monthly contribution plan *are* the sub-policy's NAV on each contribution date.
+# ES-GQG also gets daily estimates between those dates, from its retail twin's
+# movement — see `fund_nav_estimate`.
 PVD_SUB_POLICIES = {
     "ES-GQG": ("V0006_2552", "000625520014", "ตราสารทุน (equity)"),
     "ES-FIXED_INCOME": ("V0006_2552", "000625520029", "ตราสารหนี้ (fixed income)"),

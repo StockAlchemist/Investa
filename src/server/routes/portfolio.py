@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 import config
 from db_utils import get_cached_screener_results
 from finutils import is_cash_symbol
+from fund_nav_estimate import estimated_as_of
 from market_data import map_to_yf_symbol
 from portfolio_analyzer import (
     calculate_periodic_returns,
@@ -686,6 +687,13 @@ async def get_holdings(
             logging.warning(f"Error merging AI data into holdings: {e_ai}")
         # ----------------------------------------------------
 
+        # A price estimated from a related fund must not read as a published one.
+        estimated = estimated_as_of()
+        for record in records:
+            as_of = estimated.get(str(record.get("Symbol") or "").upper())
+            if as_of:
+                record["price_estimated_as_of"] = as_of
+
         return clean_nans(records)
 
     except HTTPException:
@@ -894,7 +902,12 @@ async def get_stock_position(
                 shortable_symbols=config.SHORTABLE_SYMBOLS,
                 stock_quantity_close_tolerance=config.STOCK_QUANTITY_CLOSE_TOLERANCE,
             )
-            _lru_put(_FIFO_LOTS_CACHE, fifo_cache_key, (df_gains, open_lots_dict), max_size=16)
+            _lru_put(
+                _FIFO_LOTS_CACHE,
+                fifo_cache_key,
+                (df_gains, open_lots_dict),
+                max_size=16,
+            )
 
         # 3. Get exact holding metrics via summary generator
         summary_data = await _calculate_portfolio_summary_internal(
