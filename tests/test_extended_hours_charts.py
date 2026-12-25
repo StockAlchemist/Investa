@@ -306,17 +306,23 @@ def test_the_baseline_carries_the_official_close_on_the_bars_scale():
         index=pd.DatetimeIndex([close]).tz_convert("UTC"),
     )
     day = date(2026, 11, 6)
-    row = ps._anchor_at_daily_close(bars, daily, day, close, ["SPY"]).iloc[0]
+    row = ps._anchor_at_daily_close(bars, daily, day, close, ["SPY"], "USD").iloc[0]
     assert row["Portfolio Value"] == 1005.0
     assert row["Portfolio Accumulated Gain"] == pytest.approx(1.1 * 1.005)
     assert row["SPY Price"] == 502.5
     assert row["SPY Accumulated Gain"] == pytest.approx(1.2 * 1.005)
 
+    # In baht the daily value was converted at a rate a day old: the bar's stands.
+    row = ps._anchor_at_daily_close(bars, daily, day, close, ["SPY"], "THB").iloc[0]
+    assert row["Portfolio Value"] == 1000.0
+    assert row["Portfolio Accumulated Gain"] == 1.1
+    assert row["SPY Price"] == 502.5
+
     # Nothing usable: the caller falls back to the last bar.
-    assert ps._anchor_at_daily_close(bars, None, day, close, []) is None
-    assert ps._anchor_at_daily_close(bars, daily, date(2026, 11, 5), close, []) is None
+    assert ps._anchor_at_daily_close(bars, None, day, close, [], "USD") is None
+    assert ps._anchor_at_daily_close(bars, daily, date(2026, 11, 5), close, [], "USD") is None
     assert (
-        ps._anchor_at_daily_close(bars, daily.assign(**{"Portfolio Value": 0.0}), day, close, [])
+        ps._anchor_at_daily_close(bars, daily.assign(**{"Portfolio Value": 0.0}), day, close, [], "USD")
         is None
     )
 

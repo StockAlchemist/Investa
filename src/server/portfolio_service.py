@@ -569,6 +569,7 @@ def _anchor_at_daily_close(
     session_day: date,
     close: pd.Timestamp,
     benchmarks: List[str],
+    currency: str,
 ) -> Optional[pd.DataFrame]:
     """The baseline row for an intraday frame: `session_day`'s official close.
 
@@ -577,6 +578,11 @@ def _anchor_at_daily_close(
     every return it shows. This row carries the daily frame's figures for that
     day, with the accumulated gains restated on the bars' own scale. Returns
     None when either frame has nothing usable for the day.
+
+    Outside US dollars the portfolio's own figures stay the last bar's: Yahoo's
+    daily exchange rate is quoted near the start of the day (UTC), so the daily
+    frame converts a 16:00 New York close at a rate some twenty hours old, and
+    the graph would open with that day's currency move as a gain or a loss.
     """
     if daily is None or daily.empty:
         return None
@@ -599,23 +605,29 @@ def _anchor_at_daily_close(
             return None
         return float(official) / float(seen)
 
-    value_ratio = ratio("Portfolio Value")
-    if value_ratio is None:
-        return None
-
     anchor = last_bar.copy()
-    for column in bars.columns:
-        if column in daily.columns and not column.endswith("Accumulated Gain"):
-            anchor[column] = row[column]
-    if "Portfolio Accumulated Gain" in bars.columns:
-        anchor["Portfolio Accumulated Gain"] = (
-            last_bar["Portfolio Accumulated Gain"] * value_ratio
-        )
+    if currency.upper() == "USD":
+        value_ratio = ratio("Portfolio Value")
+        if value_ratio is None:
+            return None
+        prices = {f"{ticker} Price" for ticker in benchmarks}
+        for column in bars.columns:
+            if (
+                column in daily.columns
+                and column not in prices
+                and not column.endswith("Accumulated Gain")
+            ):
+                anchor[column] = row[column]
+        if "Portfolio Accumulated Gain" in bars.columns:
+            anchor["Portfolio Accumulated Gain"] = (
+                last_bar["Portfolio Accumulated Gain"] * value_ratio
+            )
     for ticker in benchmarks:
         gain = f"{ticker} Accumulated Gain"
         price_ratio = ratio(f"{ticker} Price")
         if gain in bars.columns and price_ratio is not None:
             anchor[gain] = last_bar[gain] * price_ratio
+            anchor[f"{ticker} Price"] = row[f"{ticker} Price"]
     return pd.DataFrame([anchor], index=pd.DatetimeIndex([close]))
 
 
@@ -1450,7 +1462,12 @@ async def _calculate_historical_performance_internal(
                             display_start_date, tz="America/New_York"
                         )
                         anchor = _anchor_at_daily_close(
-                            daily_df, daily_twin, start_date, close, benchmarks or []
+                            daily_df,
+                            daily_twin,
+                            start_date,
+                            close,
+                            benchmarks or [],
+                            currency,
                         )
                         if anchor is None:
                             anchor = daily_df[daily_df.index < close].iloc[-1:]

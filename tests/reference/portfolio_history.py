@@ -1704,6 +1704,11 @@ def _load_or_calculate_daily_results(
                     "90m": "90min",
                 }
                 active_freq = freq_map.get(interval, "D")
+                # Hourly stock bars are stamped on the half hour in the regular
+                # session and on the hour outside it; the grid follows them.
+                hourly = active_freq == "h"
+                if hourly:
+                    active_freq = "30min"
 
                 # Use daily for history before start_date
                 range_historical = pd.date_range(
@@ -1755,6 +1760,15 @@ def _load_or_calculate_daily_results(
                     range_active_ny = range_active.tz_convert("America/New_York")
                     keep_mask = range_active_ny.indexer_between_time("04:00", "20:00")
                     range_active = range_active[keep_mask]
+                    if hourly:
+                        ny = range_active.tz_convert("America/New_York")
+                        session = np.isin(
+                            np.arange(len(ny)),
+                            ny.indexer_between_time(
+                                "09:30", "16:00", include_end=False
+                            ),
+                        )
+                        range_active = range_active[session == (ny.minute == 30)]
 
                 # Clock time alone still keeps a full "session" on every weekend
                 # and holiday, so the point the 1D graph anchors on can land on a
