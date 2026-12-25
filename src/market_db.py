@@ -540,6 +540,55 @@ class MarketDatabase:
         # Ported to Rust: rust/investa_core/src/mdb.rs
         return investa_core.mdb_get_fund_nav_coverage(self)
 
+    def replace_fund_nav(
+        self,
+        fund_code: str,
+        rows_by_source: Dict[str, List[Tuple[str, float]]],
+        currency: str = "THB",
+    ) -> int:
+        """
+        Make `rows_by_source` ({source: [(date, nav)]}) the fund's whole series.
+
+        For a series that is recomputed rather than published: rows from an
+        earlier run that the new one no longer contains must not survive it.
+        Returns how many rows changed, and writes nothing when none did.
+        """
+        code = fund_code.upper()
+        new = {
+            day: (float(nav), source)
+            for source, rows in rows_by_source.items()
+            for day, nav in rows
+        }
+        with self._write_lock:
+            conn = self._get_connection()
+            old = {
+                day: (nav, source)
+                for day, nav, source in conn.execute(
+                    "SELECT date, nav, source FROM fund_nav WHERE fund_code = ?",
+                    (code,),
+                )
+            }
+            changed = sum(old.get(d) != new.get(d) for d in old.keys() | new.keys())
+            if changed:
+                with conn:
+                    conn.execute("DELETE FROM fund_nav WHERE fund_code = ?", (code,))
+                    conn.executemany(
+                        "INSERT INTO fund_nav (fund_code, date, nav, currency, source)"
+                        " VALUES (?, ?, ?, ?, ?)",
+                        [(code, d, n, currency, s) for d, (n, s) in new.items()],
+                    )
+        return changed
+
+    def get_estimated_fund_navs(self) -> Dict[str, str]:
+        """{FUND_CODE: date} for funds whose newest NAV is marked an estimate."""
+        rows = self._get_connection().execute(
+            "SELECT UPPER(n.fund_code), n.date FROM fund_nav n JOIN "
+            "(SELECT fund_code, MAX(date) AS date FROM fund_nav GROUP BY fund_code) m "
+            "ON n.fund_code = m.fund_code AND n.date = m.date "
+            "WHERE n.source = 'estimate'"
+        )
+        return {code: day for code, day in rows}
+
     # --- share counts ------------------------------------------------------
 
     def upsert_share_counts(

@@ -936,7 +936,14 @@ impl<'py> Daily<'_, 'py> {
             ] {
                 freq_map.set_item(k, v)?;
             }
-            let active_freq = freq_map.call_method1("get", (self.interval, "D"))?;
+            let mut active_freq = freq_map.call_method1("get", (self.interval, "D"))?;
+            // Yahoo stamps a stock's hourly bars 09:30, 10:30 ... 15:30 in the
+            // regular session and on the hour outside it. The grid follows them:
+            // on the hour throughout, no point would hold the 16:00 close.
+            let hourly = active_freq.eq("h")?;
+            if hourly {
+                active_freq = pystr(py, "30min");
+            }
             let mut historical = date_range(calc_start, &self.start_date.sub(&day)?, "D")?;
             if !historical.getattr("empty")?.is_truthy()? {
                 historical = historical.call_method1("tz_localize", ("UTC",))?;
@@ -978,6 +985,25 @@ impl<'py> Daily<'_, 'py> {
                 let ny = active.call_method1("tz_convert", ("America/New_York",))?;
                 let keep = ny.call_method1("indexer_between_time", ("04:00", "20:00"))?;
                 active = active.get_item(keep)?;
+                if hourly {
+                    let ny = active.call_method1("tz_convert", ("America/New_York",))?;
+                    let session = np.call_method1(
+                        "isin",
+                        (
+                            np.call_method1("arange", (ny.len()?,))?,
+                            ny.call_method(
+                                "indexer_between_time",
+                                ("09:30", "16:00"),
+                                Some(&self.kw(&[(
+                                    "include_end",
+                                    &pyo3::types::PyBool::new(py, false).to_owned().into_any(),
+                                )])?),
+                            )?,
+                        ),
+                    )?;
+                    let on_half = ny.getattr("minute")?.rich_compare(30, CompareOp::Eq)?;
+                    active = active.get_item(session.rich_compare(on_half, CompareOp::Eq)?)?;
+                }
             }
             // And NYSE days only, so the anchor point is never a Sunday.
             if !active.getattr("empty")?.is_truthy()? {

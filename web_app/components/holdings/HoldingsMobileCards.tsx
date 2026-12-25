@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, ChevronUp, Layers } from 'lucide-react';
 import { Holding, Lot } from '../../lib/api';
 import { Card } from '../ui/card';
 import WatchlistStar from '../WatchlistStar';
+import EstimatedPriceMark, { estimatedPriceNote } from './EstimatedPriceMark';
 import { getCellClass, formatHoldingValue } from './holdingsUtils';
 import { formatCompactNumber, formatCurrency, formatCurrencyWhole } from '../../lib/utils';
 
@@ -283,7 +284,7 @@ export const HoldingsMobileCards: React.FC<HoldingsMobileCardsProps> = ({
                                 </div>
                                 <div className="flex justify-between">
                                     <span className="text-muted-foreground">Price:</span>
-                                    <span className="text-foreground font-medium">{formatValue(getValue(holding, "Price"), "Price")}</span>
+                                    <span className="text-foreground font-medium">{formatValue(getValue(holding, "Price"), "Price")}<EstimatedPriceMark asOf={holding.price_estimated_as_of} /></span>
                                 </div>
                                 <div className="flex justify-between">
                                     <span className="text-muted-foreground">Avg Cost:</span>
@@ -320,6 +321,11 @@ export const HoldingsMobileCards: React.FC<HoldingsMobileCardsProps> = ({
                                         )}
                                     </span>
                                 </div>
+                                {typeof holding.price_estimated_as_of === 'string' && (
+                                    <p className="col-span-2 text-xs text-muted-foreground">
+                                        {estimatedPriceNote(holding.price_estimated_as_of)}
+                                    </p>
+                                )}
                                 <div className="flex flex-col items-center justify-center col-span-2 bg-emerald-500/5 dark:bg-emerald-400/5 p-3 rounded-lg">
                                     <span className="text-[11px] text-muted-foreground uppercase tracking-[0.06em] mb-1">Total Return</span>
                                     <span className={`text-base font-bold ${getCellClass(getValue(holding, "Total G/L"), "Total G/L")}`}>

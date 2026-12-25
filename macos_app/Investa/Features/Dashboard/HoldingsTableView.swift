@@ -93,6 +93,8 @@ private struct HRow: Identifiable {
     var price: Double { num["Price"] ?? 0 }
     var intrinsic: Double? { num["Intrinsic Value"] }
     var mos: Double?
+    /// Set when the price is an estimate rather than a published one.
+    var estimatedPriceNote: String?
     var aiScore: Double? { num["AI Score"] }
 }
 
@@ -172,6 +174,7 @@ struct HoldingsTableView: View {
         r.trend1m = h.raw["sparkline_1m"]?.arrayValue?.compactMap { $0.doubleValue } ?? []
         r.lots = h.raw["lots"]?.arrayValue ?? []
         r.mos = h.double("margin_of_safety")
+        r.estimatedPriceNote = h.estimatedPriceNote
         r.meta["exchange"] = h.string("fullExchangeName") ?? h.string("exchange") ?? h.string("Market") ?? "Unknown"
         r.meta["currency"] = h.string("Local Currency") ?? "Unknown"
         r.meta["quoteType"] = h.string("quoteType") ?? "Other"
@@ -928,12 +931,19 @@ struct HoldingsTableView: View {
             LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 10) {
                 ForEach(extras, id: \.self) { h in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(shortColumnName(h)).appFont(.system(size: 9, weight: .bold)).foregroundStyle(.tertiary).textCase(.uppercase).lineLimit(1)
+                        Text(h == "Price" && r.estimatedPriceNote != nil ? "Price (est.)" : shortColumnName(h)).appFont(.system(size: 9, weight: .bold)).foregroundStyle(.tertiary).textCase(.uppercase).lineLimit(1)
                         iosExtraCell(h, r)
                     }
                 }
             }
             .padding(.vertical, 4)
+
+            if extras.contains("Price"), let note = r.estimatedPriceNote {
+                Text(note)
+                    .appFont(.caption2).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 
@@ -999,6 +1009,14 @@ struct HoldingsTableView: View {
         case "AI Score": aiScoreCell(r.num["AI Score"])
         case "Intrinsic Value": intrinsicCell(r)
         case "Tags": tagsCellEditable(r)
+        case "Price" where r.estimatedPriceNote != nil:
+            HStack(spacing: 4) {
+                Text(format(r.num[h], h)).appFont(.footnote).monospacedDigit()
+                    .foregroundStyle(cellColor(h, r.num[h]))
+                Text("est.").appFont(.system(size: 10)).foregroundStyle(.secondary)
+            }
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .help(r.estimatedPriceNote ?? "")
         case "Account", "Sector", "Industry":
             Text(textValue(r, h).flatMap { $0.isEmpty ? nil : $0 } ?? "—")
                 .appFont(.footnote)

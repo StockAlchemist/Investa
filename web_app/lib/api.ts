@@ -250,6 +250,8 @@ export interface Holding {
     Country?: string;
     quoteType?: string;
     fx_rate?: number;
+    /** Set when the price is an estimate, to the ISO date it stands for. */
+    price_estimated_as_of?: string;
     // Keys are dynamic based on currency, e.g., "Market Value (USD)"
     [key: string]: unknown;
     lots?: Lot[];

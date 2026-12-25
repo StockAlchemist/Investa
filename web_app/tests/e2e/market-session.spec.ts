@@ -128,3 +128,53 @@ test('the hero MTD chart uses half-hour steps', async ({ page }) => {
     await expect(hero).toContainText('Tue, 01 Dec 9:30 AM');
     await expect(hero).toContainText('since 30 Nov 4:00 PM');
 });
+
+// 1M, 3M and 6M step through the day. Those bars are slow to gather the first
+// time, so the daily graph stands in until they arrive.
+test('the 1M graph shows its daily points, then half-hour steps', async ({ page }) => {
+    await loginAsMockUser(page);
+    await page.route(/\/api\/market_status(\/|\?|$)/, route => route.fulfill({ json: STATUS.closed }));
+    const asked = new Set<string>();
+    let release = () => {};
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route(/\/api\/history(\/|\?|$)/, async route => {
+        const q = new URL(route.request().url()).searchParams;
+        const interval = q.get('interval') ?? '';
+        if (q.get('period') !== '1m') return route.fallback();
+        asked.add(interval);
+        const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'];
+        if (interval === '1d') {
+            return route.fulfill({
+                json: days.map((d, i) => ({ date: `${d}T21:00:00+00:00`, value: 100000 + i * 1000, twr: i, drawdown: 0 })),
+            });
+        }
+        await held;
+        return route.fulfill({
+            json: days.flatMap((d, i) => ['14:30', '17:00', '20:30'].map((t, k) => ({
+                date: `${d}T${t}:00+00:00`, value: 100000 + i * 1000 + k * 100, twr: i + k / 10, drawdown: 0,
+            }))),
+        });
+    });
+    await page.setViewportSize({ width: 1600, height: 1300 });
+    await page.goto('/');
+    const graph = page.locator('[data-testid="performance-graph"]');
+    await graph.scrollIntoViewIfNeeded();
+    await graph.getByRole('radio', { name: '1M', exact: true }).click();
+    const plot = graph.locator('.recharts-wrapper > .recharts-surface');
+    await expect(plot).toBeVisible();
+    await expect.poll(() => [...asked].sort()).toEqual(['1d', '30m']);
+
+    const hover = async () => {
+        await plot.scrollIntoViewIfNeeded();
+        const box = (await plot.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2 + 3, box.y + box.height / 2);
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        return graph.locator('.recharts-tooltip-wrapper').innerText();
+    };
+    await expect.poll(hover).toMatch(/0[23] Dec 2026/);
+    release();
+    await expect.poll(hover).toMatch(/(Wed, 02|Thu, 03) Dec \d{1,2}:\d{2} [AP]M/);
+    // The axis still names days, each once.
+    const labels = (await plot.locator('text').allTextContents()).filter(t => /^\d{2} [A-Z]/.test(t));
+    expect(labels).toEqual(['01 Dec', '02 Dec', '03 Dec', '04 Dec']);
+});

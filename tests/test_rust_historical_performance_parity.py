@@ -177,3 +177,59 @@ def test_benchmarks_are_fetched_daily_unless_intraday(monkeypatch, tmp_path, int
             use_daily_results_cache=False, num_processes=1,
         )  # fmt: skip
         assert seen == [expected], (mod.__name__, seen)
+
+
+def test_an_index_stamped_on_the_half_hour_keeps_its_own_prices(monkeypatch, tmp_path):
+    """Yahoo stamps an index's hourly bars 09:30, 10:30. On the hourly grid an
+    exact match finds none of them, and a line drawn between the few that do
+    match is not the index."""
+    txs, *_ = _inputs(np.random.default_rng(99))
+    bars = pd.date_range("2024-06-10 13:30", "2024-06-14 19:30", freq="h", tz="UTC")
+    bars = bars[(bars.hour >= 13) & (bars.hour <= 19)]
+    index = pd.Series(100.0 + np.arange(len(bars)) % 7, index=bars)
+
+    class Provider(FakeProvider):
+        def get_historical_data(self, *args, **kwargs):
+            out, failed = super().get_historical_data(*args, **kwargs)
+            if kwargs.get("interval", "1d") != "1d":
+                out["^GSPC"] = index.to_frame("price")
+            return out, failed
+
+    monkeypatch.setattr(config, "get_app_cache_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(new, "get_shared_mdp", lambda **kw: Provider(5, "plain"))
+    frame = new.calculate_historical_performance(
+        txs.copy(), None, set(), {}, date(2024, 6, 10), date(2024, 6, 14), "1h", ["^GSPC"], "USD",
+        {"SCBS": "THB"}, "USD", use_daily_results_cache=False, num_processes=1,
+        include_accounts=None, manual_overrides_dict={}, original_csv_file_path=None,
+    )[0]  # fmt: skip
+    prices = frame["^GSPC Price"].dropna()
+    if prices.index.tz is None:
+        prices.index = prices.index.tz_localize("UTC")
+    prices = prices[prices.index >= bars[0]]
+    assert len(prices) > 20
+    expected = index.reindex(prices.index, method="ffill")
+    np.testing.assert_allclose(prices.to_numpy(), expected.to_numpy())
+
+
+def test_the_hourly_grid_holds_the_regular_close(monkeypatch, tmp_path):
+    """Yahoo's hourly stock bars run 09:30 ... 15:30 in the session and on the
+    hour outside it. A grid on the hour all day never shows the 16:00 close:
+    15:00 is the price at 15:30, and 16:00 is already after hours."""
+    txs, *_ = _inputs(np.random.default_rng(99))
+    monkeypatch.setattr(config, "get_app_cache_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(new, "get_shared_mdp", lambda **kw: FakeProvider(5, "plain"))
+    # The New York clocks go forward on 10 Mar 2024: one session on each side.
+    frame = new.calculate_historical_performance(
+        txs.copy(), None, set(), {}, date(2024, 3, 8), date(2024, 3, 12), "1h", ["^GSPC"], "USD",
+        {"SCBS": "THB"}, "USD", use_daily_results_cache=False, num_processes=1,
+        include_accounts=None, manual_overrides_dict={}, original_csv_file_path=None,
+    )[0]  # fmt: skip
+    index = frame.index if frame.index.tz is not None else frame.index.tz_localize("UTC")
+    ny = index.tz_convert("America/New_York")
+    expected = (
+        [f"{h:02d}:00" for h in range(4, 10)]
+        + [f"{h:02d}:30" for h in range(9, 16)]
+        + [f"{h:02d}:00" for h in range(16, 21)]
+    )
+    for day in (date(2024, 3, 8), date(2024, 3, 11)):
+        assert [t.strftime("%H:%M") for t in ny if t.date() == day] == expected

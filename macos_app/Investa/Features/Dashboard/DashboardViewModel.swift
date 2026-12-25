@@ -36,6 +36,9 @@ final class DashboardViewModel: ObservableObject {
     private var generation = UUID()
     private var loadedScope: String?
     private var chartCache: [String: [PerformancePoint]] = [:]
+    /// The request whose own points `history` holds; nil while it shows the
+    /// daily stand-in of a finer-stepped period, or nothing.
+    private var shownChartKey: String?
 
     private let api: APIClient
     private var loadTask: Task<Void, Never>?
@@ -91,7 +94,7 @@ final class DashboardViewModel: ObservableObject {
             attribution = nil; dividendEvents = []; earningsEvents = []
             heroHistory = []; heroIntraday = []; heroWTD = []; heroMTD = []; calculatedAt = nil; backendRefreshing = false
             projectionBacktest = nil; backtestKey = nil; isLoadingBacktest = false; chartCache.removeAll()
-            history = []
+            history = []; shownChartKey = nil
         }
         widgetErrors = [:]; errorMessage = nil; isLoading = true
         loadTask = Task { [weak self] in
@@ -109,9 +112,13 @@ final class DashboardViewModel: ObservableObject {
             }
             let chartItems = chart
             let chartKey = chartItems.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
-            if let cached = self.chartCache[chartKey] { self.history = cached }
-            else if !force { self.history = [] }
+            if let cached = self.chartCache[chartKey] { self.history = cached; self.shownChartKey = chartKey }
+            else if !force { self.history = []; self.shownChartKey = nil }
             let needsChart = visibleItems.contains("performanceGraph") && (force || self.chartCache[chartKey] == nil)
+            // The finer steps of 1M, 3M and 6M can take a while the first time:
+            // draw the daily graph until they arrive, and keep it if they fail.
+            let needsStandIn = needsChart && period.hasFineSteps && self.shownChartKey != chartKey
+            let standInItems = chartItems.map { $0.name == "interval" ? URLQueryItem(name: "interval", value: "1d") : $0 }
             let needsCore = !sameScope
             async let headline: Void = self.fetch("/summary/headline", query: base, revision: revision, enabled: needsCore) { (response: SummaryResponse) in
                 if self.metrics == nil { self.metrics = response.metrics; self.calculatedAt = response.freshness?.date; self.backendRefreshing = response.freshness?.refreshing ?? false }
@@ -120,8 +127,13 @@ final class DashboardViewModel: ObservableObject {
                 self.metrics = response.metrics; self.calculatedAt = response.freshness?.date; self.backendRefreshing = response.freshness?.refreshing ?? false
             }
             async let holdings: Void = self.fetch("/holdings", query: core, revision: revision, enabled: needsCore, critical: true) { (value: [Holding]) in self.holdings = value }
-            async let history: Void = self.fetch("/history", query: chartItems, revision: revision, enabled: needsChart, critical: true) { (value: [PerformancePoint]) in
+            async let standIn: Void = self.fetch("/history", query: standInItems, revision: revision, enabled: needsStandIn, critical: true) { (value: [PerformancePoint]) in
+                if self.shownChartKey != chartKey { self.history = value }
+            }
+            async let history: Void = self.fetch("/history", query: chartItems, revision: revision, enabled: needsChart, critical: !needsStandIn) { (value: [PerformancePoint]) in
+                guard !(value.isEmpty && needsStandIn) else { return }
                 self.history = value
+                self.shownChartKey = chartKey
                 if self.chartCache.count >= 10 { self.chartCache.removeAll() }
                 self.chartCache[chartKey] = value
             }
@@ -140,7 +152,7 @@ final class DashboardViewModel: ObservableObject {
             async let attr: Void = self.fetch("/attribution", query: core, revision: revision, enabled: needsCore && !visibleItems.isDisjoint(with: ["sectorContribution", "topContributors"])) { (value: Attribution) in self.attribution = value }
             async let dividends: Void = self.fetch("/dividend_calendar", query: base, revision: revision, enabled: needsCore && visibleItems.contains("dashboardEvents")) { (value: [DividendEvent]) in self.dividendEvents = value }
             async let earnings: Void = self.fetch("/earnings_calendar", query: accountItems, revision: revision, enabled: needsCore && visibleItems.contains("dashboardEvents")) { (value: [EarningsEvent]) in self.earningsEvents = value }
-            _ = await (headline, summary, holdings, history, heroHistory, heroIntraday, heroWTD, heroMTD, risk, projection, health, attr, dividends, earnings)
+            _ = await (headline, summary, holdings, standIn, history, heroHistory, heroIntraday, heroWTD, heroMTD, risk, projection, health, attr, dividends, earnings)
             guard self.generation == revision, !Task.isCancelled else { return }
             if self.errorMessage == nil { self.loadedScope = scope }
             if self.backtestRequested && needsCore { await self.loadProjectionBacktest(currency: currency, accounts: accounts) }

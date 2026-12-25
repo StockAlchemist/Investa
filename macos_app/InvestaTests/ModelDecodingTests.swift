@@ -34,6 +34,19 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertTrue(decoded.scanned)
     }
 
+    /// An estimated price carries its explanation; an ordinary one carries none.
+    func testEstimatedPriceNote() throws {
+        let json = """
+        [{"Symbol": "PVD-X", "price_estimated_as_of": "2026-03-05"}, {"Symbol": "AAPL"}]
+        """.data(using: .utf8)!
+
+        let holdings = try JSONDecoder().decode([Holding].self, from: json)
+
+        let note = try XCTUnwrap(holdings[0].estimatedPriceNote)
+        XCTAssertTrue(note.hasPrefix("Estimated for \(MarketTime.formatted("2026-03-05")) "))
+        XCTAssertNil(holdings[1].estimatedPriceNote)
+    }
+
     /// A severity this build does not know about must read as the milder one,
     /// so an older client understates rather than alarms.
     func testUnknownSeverityDegradesToMedium() throws {

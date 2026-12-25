@@ -114,10 +114,12 @@ enum SessionChart {
         return cal
     }
 
+    private static let nyDayFormatter = MarketTime.isoFormatter(timeZone: MarketTime.defaultZone)
+
     /// The market day an instant falls on, on New York's clock — a 19:30 bar
     /// is still that day, though it is the next one in UTC.
     static func nyDay(_ instant: Date) -> String {
-        MarketTime.isoFormatter(timeZone: MarketTime.defaultZone).string(from: instant)
+        nyDayFormatter.string(from: instant)
     }
 
     /// 04:00 / 09:30 / 16:00 / 20:00 New York on `day`: what a backend that

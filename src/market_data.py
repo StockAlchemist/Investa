@@ -974,6 +974,38 @@ def _maybe_enrich_with_fmp(meta_entry: dict, symbol: str) -> None:
 INTRADAY_EXTENDED_SUFFIX = "+ext"
 
 
+# The longest run of days without a session is a holiday weekend (four). A
+# longer hole in the archive means that part of the window was never saved.
+_ARCHIVE_MAX_GAP = timedelta(days=5)
+# Two consecutive bars this far apart are on different split bases: the archive
+# keeps the prices as they were quoted on the day they were downloaded.
+_ARCHIVE_JUMP_RANGE = (0.6, 1.67)
+
+
+def _intraday_archive_covers(df: "pd.DataFrame", start: date) -> bool:
+    """Whether archived bars reach back to `start`, with no hole in them.
+
+    The archive holds whatever earlier requests happened to save, so a symbol
+    can have last week's bars and none from the two months before it. Used for a
+    three-month graph, that would draw two months of straight line.
+    """
+    index = df.index
+    first = pd.Timestamp(start, tz="America/New_York")
+    if index.tz is None:
+        index = index.tz_localize("UTC")
+    if index.min() - first > _ARCHIVE_MAX_GAP:
+        return False
+    if len(index) > 1 and index.to_series().diff().max() > _ARCHIVE_MAX_GAP:
+        return False
+    column = next((c for c in ("price", "Close", "close") if c in df.columns), None)
+    if column is None:
+        return True
+    closes = pd.to_numeric(df[column], errors="coerce").dropna()
+    steps = (closes / closes.shift()).dropna()
+    low, high = _ARCHIVE_JUMP_RANGE
+    return bool(((steps > low) & (steps < high)).all())
+
+
 def _run_isolated_fetch(
     tickers,
     start=None,
@@ -3838,6 +3870,11 @@ class MarketDataProvider:
                                     f"Hist Fetch Helper: Cache for {s} is today but {time_diff.total_seconds() / 60:.1f}m old. Refetching."
                                 )
 
+                    if is_cache_valid and not _intraday_archive_covers(
+                        cached_df, yf_start_date
+                    ):
+                        is_cache_valid = False
+
                     if is_cache_valid:
                         historical_data[s] = normalize_df(cached_df, s)
 
@@ -4409,7 +4446,15 @@ class MarketDataProvider:
             self._save_invalid_symbols_cache(invalid_cache)
 
         # --- CACHE WRITE (Intraday) ---
-        if is_intraday and historical_data:
+        # A window of months is saved once the session has ended: the archive is
+        # only read then, and saving that many bars takes longer than fetching
+        # them, on every refresh of the graph.
+        long_window = (yf_end_date - yf_start_date).days > 40
+        if (
+            is_intraday
+            and historical_data
+            and not (long_window and is_extended_session_open())
+        ):
             # Save fetched data to DB for future after-hours use
             # We do this specifically for intraday because daily is handled by history cache file
             try:

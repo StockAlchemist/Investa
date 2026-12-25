@@ -484,7 +484,9 @@ export default function AuthenticatedDashboard() {
   const graphInterval = useMemo(() => {
     if (graphPeriod === '1d') return '2m';
     if (graphPeriod === '5d') return '15m';
-    if (graphPeriod === '1m') return '1d';
+    // Yahoo keeps half-hour bars for 60 days and hourly ones for two years.
+    if (graphPeriod === '1m') return '30m';
+    if (graphPeriod === '3m' || graphPeriod === '6m') return '1h';
     return '1d';
   }, [graphPeriod]);
 
@@ -501,6 +503,17 @@ export default function AuthenticatedDashboard() {
     // ones (whose last point is today's live value) every five.
     refetchInterval: !isTrading ? false : (graphPeriod === '1d' || graphPeriod === '5d') ? 60000 : 5 * 60 * 1000,
     enabled: !!user && mounted && (activeTab === 'performance' && visibleItems.includes('performanceGraph')),
+  });
+
+  // 1M, 3M and 6M step through the day, which needs every holding's bars and
+  // can take a while the first time. The daily graph of the same period stands
+  // in until they arrive, and stays if they cannot be had.
+  const hasFineSteps = graphPeriod === '1m' || graphPeriod === '3m' || graphPeriod === '6m';
+  const dailyStandInQuery = useQuery({
+    queryKey: portfolioKeys.history(user?.username, currency, selectedAccounts, graphPeriod, benchmarks, '1d'),
+    queryFn: ({ signal }) => fetchHistory(currency, selectedAccounts, graphPeriod, benchmarks, '1d', undefined, undefined, signal),
+    staleTime: 5 * 60 * 1000,
+    enabled: !!user && mounted && hasFineSteps && !historyQuery.data?.length && (activeTab === 'performance' && visibleItems.includes('performanceGraph')),
   });
 
   const perfHistoryQuery = useQuery({
@@ -615,7 +628,7 @@ export default function AuthenticatedDashboard() {
       .filter(([, d]) => d && d <= today)
       .map(([acc]) => acc);
   })();
-  const graphData        = historyQuery.data || [];
+  const graphData        = historyQuery.data?.length ? historyQuery.data : (hasFineSteps && dailyStandInQuery.data) || [];
   const graphLoading     = historyQuery.isFetching;
   const indices = (indicesQuery.data && Object.keys(indicesQuery.data).length > 0)
     ? indicesQuery.data

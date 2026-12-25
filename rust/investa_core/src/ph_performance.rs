@@ -1309,12 +1309,15 @@ pub fn ph_historical_performance<'py>(
                         }
                     }
                     let aligned = if is_intra {
+                        // The last price known at each grid point, as the holdings
+                        // are priced. An index's hourly bars are stamped on the
+                        // half hour (09:30, 10:30), so an exact match on the
+                        // hourly grid would find almost none of them.
                         series
-                            .call_method1("reindex", (daily_df.getattr("index")?,))?
                             .call_method(
-                                "interpolate",
-                                (),
-                                Some(&kwargs(py, &[("method", &pystr(py, "time"))])?),
+                                "reindex",
+                                (daily_df.getattr("index")?,),
+                                Some(&kwargs(py, &[("method", &pystr(py, "ffill"))])?),
                             )?
                             .call_method0("ffill")?
                             .call_method0("bfill")?

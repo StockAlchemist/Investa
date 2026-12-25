@@ -8,6 +8,9 @@ import {
     lastSessionPoints,
     nyDate,
     sessionTicks,
+    dayStartTicks,
+    isIntradaySeries,
+    withLivePoint,
     withLiveDailyPoint,
     type SessionWindow,
 } from '../../lib/market_session';
@@ -130,6 +133,63 @@ describe('withLiveDailyPoint on the /history payload shape', () => {
             const intraday = [...series, { date: stamp, value: 112, twr: 12, drawdown: 0 }];
             expect(withLiveDailyPoint(intraday, 121, '2026-12-08')).toBe(intraday);
         }
+    });
+});
+
+// What /history sends today: a daily point at its 16:00 New York close.
+describe('withLivePoint', () => {
+    const daily = [
+        { date: '2026-12-04T21:00:00+00:00', value: 100, twr: 0, drawdown: 0 },
+        { date: '2026-12-07T21:00:00+00:00', value: 110, twr: 10, drawdown: 0 },
+    ];
+    const fine = [
+        { date: '2026-12-07T21:00:00+00:00', value: 100, twr: 0, drawdown: -2 },
+        { date: '2026-12-08T14:30:00+00:00', value: 108, twr: 8, drawdown: 0 },
+        { date: '2026-12-08T15:30:00+00:00', value: 110, twr: 10, drawdown: -1 },
+    ];
+    const now = new Date('2026-12-08T15:50:00Z');
+
+    it('ends a daily series on today', () => {
+        const out = withLivePoint(daily, 121, '2026-12-08', now);
+        expect(out).toHaveLength(3);
+        expect(out[2].date).toBe('2026-12-08');
+        expect(out[2].twr).toBeCloseTo(21, 10);
+    });
+
+    it('ends a series in hours on this moment', () => {
+        const out = withLivePoint(fine, 99, '2026-12-08', now);
+        expect(out).toHaveLength(4);
+        expect(out[3].date).toBe('2026-12-08T15:50:00.000Z');
+        expect(out[3].value).toBe(99);
+        expect(out[3].twr).toBeCloseTo(-1, 10);
+        expect(out[3].drawdown).toBeCloseTo(-10.9, 10);
+    });
+
+    it('moves the gain on and keeps the cost, for the tooltip', () => {
+        for (const series of [daily, fine]) {
+            const out = withLivePoint(series.map(p => ({ ...p, abs_gain: 5, cum_flow: 90 })), 112, '2026-12-08', now);
+            expect(out[out.length - 1].abs_gain).toBeCloseTo(7, 10);
+            expect(out[out.length - 1].cum_flow).toBe(90);
+        }
+    });
+
+    it('leaves a series in hours alone without a plausible live value', () => {
+        expect(withLivePoint(fine, null, '2026-12-08', now)).toBe(fine);
+        expect(withLivePoint(fine, 500, '2026-12-08', now)).toBe(fine);
+        expect(withLivePoint(fine, 111, '2026-12-08', new Date('2026-12-08T15:00:00Z'))).toBe(fine);
+    });
+
+    it('tells hours from days by the data', () => {
+        expect(isIntradaySeries(fine)).toBe(true);
+        expect(isIntradaySeries(daily)).toBe(false);
+        expect(isIntradaySeries([{ date: '2026-12-04' }, { date: '2026-12-07' }])).toBe(false);
+        expect(isIntradaySeries([])).toBe(false);
+    });
+
+    it('puts one tick at the start of each New York day', () => {
+        // 19:30 in New York is already the next day in UTC.
+        const stamps = ['2026-12-07T21:00:00Z', '2026-12-08T00:30:00Z', '2026-12-08T14:30:00Z', '2026-12-08T15:30:00Z', '2026-12-09T14:30:00Z'].map(Date.parse);
+        expect(dayStartTicks(stamps)).toEqual([stamps[0], stamps[2], stamps[4]]);
     });
 });
 

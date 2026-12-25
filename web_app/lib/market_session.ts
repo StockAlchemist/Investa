@@ -180,9 +180,88 @@ export function lastSessionPoints<T extends { timestamp: number }>(points: T[]):
     return points.slice(start);
 }
 
-/** A daily point's stamp: a bare `YYYY-MM-DD`, or that day at UTC midnight,
- *  which is the shape /history sends (`2026-12-07T00:00:00+00:00`). */
-const DAILY_STAMP = /^\d{4}-\d{2}-\d{2}(?:[T ]00:00:00(?:\.0+)?(?:Z|[+-]00:00)?)?$/;
+/** A bare `YYYY-MM-DD`, or that day at UTC midnight. */
+const DAY_STAMP = /^\d{4}-\d{2}-\d{2}(?:[T ]00:00:00(?:\.0+)?(?:Z|[+-]00:00)?)?$/;
+
+/** Whether a point's stamp can be a daily one: a bare day, that day at UTC
+ *  midnight, or its 16:00 New York close, which is how /history stamps a daily
+ *  point (`2026-12-07T21:00:00+00:00`). An intraday bar can fall on 16:00 too:
+ *  ask `isIntradaySeries` about the series first. */
+function isDailyStamp(date: string): boolean {
+    if (DAY_STAMP.test(date)) return true;
+    if (!/(?:Z|[+-]\d{2}:\d{2})$/.test(date)) return false;
+    const t = Date.parse(date);
+    return !isNaN(t) && t === nyInstant(nyDate(t), 16, 0);
+}
+
+/** Whether a performance series steps through the day: some two neighbouring
+ *  points fall on one New York day. Read off the data, not the period, because
+ *  the 1M, 3M and 6M graphs show their daily points until the finer ones land.
+ *  The first few points settle it. */
+export function isIntradaySeries(points: Array<{ date: string }>): boolean {
+    let previous: string | null = null;
+    for (const p of points.slice(0, 20)) {
+        const day = p.date.length <= 10 ? p.date : nyDate(Date.parse(p.date));
+        if (day === previous) return true;
+        previous = day;
+    }
+    return false;
+}
+
+/** The first point of each New York day, as axis ticks for a graph of months
+ *  drawn in hours: a date label belongs at the start of its day. */
+export function dayStartTicks(timestamps: number[]): number[] {
+    let previous: string | null = null;
+    return timestamps.filter(ts => {
+        const day = nyDate(ts);
+        const first = day !== previous;
+        previous = day;
+        return first;
+    });
+}
+
+/** The drawdown at the live value. It runs from the all-time peak, which may be
+ *  before the window: `from`, the point the live value is measured from, says how
+ *  far below the peak it was. */
+function liveDrawdown(from: { drawdown?: number }, ratio: number): { drawdown?: number } {
+    if (from.drawdown === undefined) return {};
+    return { drawdown: Math.min(0, ((1 + from.drawdown / 100) * ratio - 1) * 100) };
+}
+
+/** The gain and cost the tooltip prints, moved on by the live value: no money is
+ *  taken to have come in or gone out since the last point. */
+function liveMoney(last: { value: number; abs_gain?: number; cum_flow?: number }, liveValue: number) {
+    return {
+        ...(last.abs_gain !== undefined ? { abs_gain: last.abs_gain + liveValue - last.value } : {}),
+        ...(last.cum_flow !== undefined ? { cum_flow: last.cum_flow } : {}),
+    };
+}
+
+/** A series with the live portfolio value at its end: a new point at `now` for
+ *  one that steps through the day, else `withLiveDailyPoint`. The same guards
+ *  apply to both. */
+export function withLivePoint<T extends { date: string; value: number; twr: number; drawdown?: number; abs_gain?: number; cum_flow?: number }>(
+    series: T[],
+    liveValue: number | null | undefined,
+    today: string,
+    now: Date = new Date(),
+): T[] {
+    if (!isIntradaySeries(series)) return withLiveDailyPoint(series, liveValue, today);
+    if (liveValue == null || !Number.isFinite(liveValue) || liveValue <= 0) return series;
+    const last = series[series.length - 1];
+    if (!(last.value > 0) || Date.parse(last.date) >= now.getTime()) return series;
+    const ratio = liveValue / last.value;
+    if (Math.abs(ratio - 1) > 0.25) return series;
+    const factor = (1 + last.twr / 100) * ratio;
+    const point = {
+        date: now.toISOString(),
+        value: liveValue,
+        twr: (factor - 1) * 100,
+        ...liveDrawdown(last, ratio),
+        ...liveMoney(last, liveValue),
+    } as T;
+    return [...series, point];
+}
 
 /** A daily performance series with the live portfolio value at its end.
  *
@@ -198,14 +277,14 @@ const DAILY_STAMP = /^\d{4}-\d{2}-\d{2}(?:[T ]00:00:00(?:\.0+)?(?:Z|[+-]00:00)?)
  * empty, its last point is an intraday one, or the live value is implausibly
  * far from the last point (more than 25%): a sign the two are not the same
  * portfolio, and a wrong last point is worse than a stale one. */
-export function withLiveDailyPoint<T extends { date: string; value: number; twr: number; drawdown?: number }>(
+export function withLiveDailyPoint<T extends { date: string; value: number; twr: number; drawdown?: number; abs_gain?: number; cum_flow?: number }>(
     series: T[],
     liveValue: number | null | undefined,
     today: string,
 ): T[] {
     if (series.length === 0 || liveValue == null || !Number.isFinite(liveValue) || liveValue <= 0) return series;
     const last = series[series.length - 1];
-    if (!DAILY_STAMP.test(last.date) || !(last.value > 0)) return series;
+    if (!isDailyStamp(last.date) || !(last.value > 0)) return series;
     const lastDay = last.date.slice(0, 10);
     if (lastDay > today) return series;
     const sameDay = lastDay === today;
@@ -218,13 +297,13 @@ export function withLiveDailyPoint<T extends { date: string; value: number; twr:
     const twrFactor = (1 + ref.twr / 100) * ratio;
     const twr = (twrFactor - 1) * 100;
     const head = sameDay ? series.slice(0, -1) : series;
-    const peak = Math.max(twrFactor, ...head.map(p => 1 + p.twr / 100));
     const point = {
         ...(sameDay ? last : {}),
         date: sameDay ? last.date : today,
         value: liveValue,
         twr,
-        ...(last.drawdown !== undefined ? { drawdown: (twrFactor / peak - 1) * 100 } : {}),
+        ...liveDrawdown(ref, ratio),
+        ...liveMoney(last, liveValue),
     } as T;
     return [...head, point];
 }

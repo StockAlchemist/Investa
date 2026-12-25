@@ -1188,6 +1188,10 @@ def _value_daily_holdings_vectorized(
     # Cache FX series to avoid re-fetching for same currency
     currency_fx_series_cache = {}
 
+    # On an intraday grid a rate is the last one quoted: hourly currency bars
+    # are stamped on the hour, stocks' on the half hour.
+    fx_intraday = interval in ("1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h")
+
     # Pre-fetch Target Currency Rate vs USD (Series)
     # Target Rate = Target / USD
     target_rate_series = None
@@ -1240,7 +1244,9 @@ def _value_daily_holdings_vectorized(
                         t_series = 1.0 / t_series
 
                     target_rate_series = (
-                        t_series.reindex(date_range)
+                        t_series
+                        .sort_index()
+                        .reindex(date_range, method="ffill" if fx_intraday else None)
                         .interpolate(method="linear")
                         .ffill()
                         .bfill()
@@ -1313,7 +1319,9 @@ def _value_daily_holdings_vectorized(
 
                         # FIX: Aggressive backfill for local rates too, but smooth it
                         local_rate_series = (
-                            l_series.reindex(date_range)
+                            l_series
+                        .sort_index()
+                        .reindex(date_range, method="ffill" if fx_intraday else None)
                             .interpolate(method="linear")
                             .ffill()
                             .bfill()
@@ -1704,6 +1712,11 @@ def _load_or_calculate_daily_results(
                     "90m": "90min",
                 }
                 active_freq = freq_map.get(interval, "D")
+                # Hourly stock bars are stamped on the half hour in the regular
+                # session and on the hour outside it; the grid follows them.
+                hourly = active_freq == "h"
+                if hourly:
+                    active_freq = "30min"
 
                 # Use daily for history before start_date
                 range_historical = pd.date_range(
@@ -1755,6 +1768,15 @@ def _load_or_calculate_daily_results(
                     range_active_ny = range_active.tz_convert("America/New_York")
                     keep_mask = range_active_ny.indexer_between_time("04:00", "20:00")
                     range_active = range_active[keep_mask]
+                    if hourly:
+                        ny = range_active.tz_convert("America/New_York")
+                        session = np.isin(
+                            np.arange(len(ny)),
+                            ny.indexer_between_time(
+                                "09:30", "16:00", include_end=False
+                            ),
+                        )
+                        range_active = range_active[session == (ny.minute == 30)]
 
                 # Clock time alone still keeps a full "session" on every weekend
                 # and holiday, so the point the 1D graph anchors on can land on a
@@ -3984,9 +4006,9 @@ def calculate_historical_performance(
 
                             is_intra = any(x in interval for x in ["m", "h", "min"])
                             if is_intra:
+                                # Last price known, as the port (see there).
                                 bm_series_aligned = (
-                                    bm_series.reindex(daily_df.index)
-                                    .interpolate(method="time")
+                                    bm_series.reindex(daily_df.index, method="ffill")
                                     .ffill()
                                     .bfill()
                                 )
