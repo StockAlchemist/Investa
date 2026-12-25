@@ -40,8 +40,17 @@ enum Period: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .oneDay: return "2m"
         case .fiveDays: return "15m"
+        // Yahoo keeps half-hour bars for 60 days and hourly ones for two years.
+        case .oneMonth: return "30m"
+        case .threeMonths, .sixMonths: return "1h"
         default: return "1d"
         }
+    }
+
+    /// Whether the graph steps through the day over weeks or months. Those bars
+    /// are slow to gather the first time, so the daily graph stands in for them.
+    var hasFineSteps: Bool {
+        self == .oneMonth || self == .threeMonths || self == .sixMonths
     }
 }
 

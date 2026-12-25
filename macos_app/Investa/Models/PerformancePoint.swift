@@ -55,10 +55,9 @@ struct PerformancePoint: Codable, Sendable, Identifiable {
         guard let ref, ref.value > 0, abs(live / last.value - 1) <= 0.25 else { return points }
         let factor = (1 + (ref.twr ?? 0) / 100) * (live / ref.value)
         let head = sameDay ? Array(points.dropLast()) : points
-        let peak = max(factor, head.map { 1 + ($0.twr ?? 0) / 100 }.max() ?? factor)
         let date = sameDay ? last.date : today
         let twr = (factor - 1) * 100
-        let drawdown: Double? = last.drawdown == nil ? nil : (factor / peak - 1) * 100
+        let drawdown = liveDrawdown(from: ref, ratio: live / ref.value)
         var raw: [String: JSONValue] = sameDay ? last.raw : [:]
         raw["date"] = .string(date)
         raw["value"] = .double(live)
@@ -68,14 +67,56 @@ struct PerformancePoint: Codable, Sendable, Identifiable {
         return head + [point]
     }
 
-    /// Whether a point's date is a daily one: a bare `yyyy-MM-dd`, or that day
-    /// at UTC midnight, which is the shape `/history` sends
-    /// (`2026-12-07T00:00:00+00:00`). Looking for a colon is not the test: the
-    /// daily stamp has one.
+    /// The drawdown at the live value. It runs from the all-time peak, which may
+    /// be before the window: the point the live value is measured from says how
+    /// far below the peak it was.
+    private static func liveDrawdown(from point: PerformancePoint, ratio: Double) -> Double? {
+        point.drawdown.map { min(0, ((1 + $0 / 100) * ratio - 1) * 100) }
+    }
+
+    /// A series with the live portfolio value at its end — the twin of
+    /// `withLivePoint` in `web_app/lib/market_session.ts`: a new point at `now`
+    /// for one that steps through the day, else `withLiveDailyPoint`.
+    static func withLivePoint(_ points: [PerformancePoint], liveValue: Double?, today: String, now: Date = Date()) -> [PerformancePoint] {
+        guard isIntradaySeries(points) else {
+            return withLiveDailyPoint(points, liveValue: liveValue, today: today)
+        }
+        guard let live = liveValue, live.isFinite, live > 0, let last = points.last, last.value > 0,
+              let lastDate = last.parsedDate, lastDate < now else { return points }
+        let ratio = live / last.value
+        guard abs(ratio - 1) <= 0.25 else { return points }
+        let twr = ((1 + (last.twr ?? 0) / 100) * ratio - 1) * 100
+        let drawdown = liveDrawdown(from: last, ratio: ratio)
+        let date = ISO8601DateFormatter().string(from: now)
+        var raw: [String: JSONValue] = ["date": .string(date), "value": .double(live), "twr": .double(twr)]
+        raw["drawdown"] = drawdown.map { JSONValue.double($0) }
+        return points + [PerformancePoint(date: date, value: live, twr: twr, drawdown: drawdown, raw: raw)]
+    }
+
+    /// Whether a series steps through the day: some two neighbouring points fall
+    /// on one New York day. Read off the data, not the period, because the 1M,
+    /// 3M and 6M graphs show their daily points until the finer ones land. The
+    /// first few points settle it.
+    static func isIntradaySeries(_ points: [PerformancePoint]) -> Bool {
+        var previous: String?
+        for p in points.prefix(20) {
+            let day = p.date.count <= 10 ? p.date : p.parsedDate.map(SessionChart.nyDay) ?? ""
+            if day == previous { return true }
+            previous = day
+        }
+        return false
+    }
+
+    /// Whether a point's date can be a daily one: a bare `yyyy-MM-dd`, that day
+    /// at UTC midnight, or its 16:00 New York close, which is how `/history`
+    /// stamps a daily point (`2026-12-07T21:00:00+00:00`). An intraday bar can
+    /// fall on 16:00 too: ask `isIntradaySeries` about the series first.
     static func isDailyStamp(_ date: String) -> Bool {
         guard date.count >= 10 else { return false }
         let tail = String(date.dropFirst(10))
-        return tail.isEmpty || ["T00:00:00", "T00:00:00Z", "T00:00:00+00:00", " 00:00:00"].contains(tail)
+        if tail.isEmpty || ["T00:00:00", "T00:00:00Z", "T00:00:00+00:00", " 00:00:00"].contains(tail) { return true }
+        guard let instant = ISO8601DateFormatter().date(from: date) else { return false }
+        return MarketTime.formatter("HH:mm:ss", timeZone: MarketTime.defaultZone).string(from: instant) == "16:00:00"
     }
 
     func encode(to encoder: Encoder) throws {
@@ -97,13 +138,15 @@ struct PerformancePoint: Codable, Sendable, Identifiable {
     var parsedDate: Date? {
         if date.count > 10 {
             return PerformancePoint.intradayFormatter.date(from: date)
-                ?? ISO8601DateFormatter().date(from: date)
+                ?? PerformancePoint.instantFormatter.date(from: date)
                 ?? PerformancePoint.dayFormatter.date(from: String(date.prefix(10)))
         }
         return PerformancePoint.dayFormatter.date(from: String(date.prefix(10)))
     }
 
     private static let dayFormatter: DateFormatter = MarketTime.isoFormatter(timeZone: MarketTime.utc)
+    /// Kept: a graph of months in hours parses some two thousand of these.
+    private static let instantFormatter = ISO8601DateFormatter()
     private static let intradayFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")

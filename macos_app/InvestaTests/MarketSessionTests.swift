@@ -141,4 +141,48 @@ final class SessionChartTests: XCTestCase {
             XCTAssertEqual(out.last?.value, 112, stamp)
         }
     }
+
+    /// What `/history` sends today: a daily point at its 16:00 New York close.
+    func testTheLiveValueEndsADailySeriesStampedAtTheClose() {
+        let series = [
+            PerformancePoint(date: "2026-12-04T21:00:00+00:00", value: 100, twr: 0, drawdown: 0),
+            PerformancePoint(date: "2026-12-07T21:00:00+00:00", value: 110, twr: 10, drawdown: 0),
+        ]
+        XCTAssertFalse(PerformancePoint.isIntradaySeries(series))
+        let out = PerformancePoint.withLivePoint(series, liveValue: 121, today: "2026-12-08")
+        XCTAssertEqual(out.count, 3)
+        XCTAssertEqual(out.last?.date, "2026-12-08")
+        XCTAssertEqual(out.last?.twr ?? 0, 21, accuracy: 1e-9)
+    }
+
+    /// 1M, 3M and 6M step through the day: the live value is a point of its own.
+    func testTheLiveValueEndsASeriesInHoursOnThisMoment() throws {
+        let series = [
+            PerformancePoint(date: "2026-12-07T21:00:00+00:00", value: 100, twr: 0, drawdown: -2),
+            PerformancePoint(date: "2026-12-08T14:30:00+00:00", value: 108, twr: 8, drawdown: 0),
+            PerformancePoint(date: "2026-12-08T15:30:00+00:00", value: 110, twr: 10, drawdown: -1),
+        ]
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-08T15:50:00Z"))
+        XCTAssertTrue(PerformancePoint.isIntradaySeries(series))
+        let out = PerformancePoint.withLivePoint(series, liveValue: 99, today: "2026-12-08", now: now)
+        XCTAssertEqual(out.count, 4)
+        XCTAssertEqual(out.last?.parsedDate, now)
+        XCTAssertEqual(out.last?.value, 99)
+        XCTAssertEqual(out.last?.twr ?? 0, -1, accuracy: 1e-9)
+        XCTAssertEqual(out.last?.drawdown ?? 0, -10.9, accuracy: 1e-9)
+        for bad in [nil, 500.0] as [Double?] {
+            XCTAssertEqual(PerformancePoint.withLivePoint(series, liveValue: bad, today: "2026-12-08", now: now).count, 3)
+        }
+    }
+
+    func testAGraphInHoursIsLabelledByTheDay() throws {
+        XCTAssertEqual([Period.oneMonth, .threeMonths, .sixMonths, .oneYear].map(\.interval), ["30m", "1h", "1h", "1d"])
+        // 19:30 in New York is already the next day in UTC.
+        let dates = try ["2026-12-07T21:00:00Z", "2026-12-08T00:30:00Z", "2026-12-08T14:30:00Z", "2026-12-08T15:30:00Z"]
+            .map { try XCTUnwrap(ISO8601DateFormatter().date(from: $0)) }
+        XCTAssertEqual(PerformanceChartView.dayStarts(dates), [0, 2])
+        XCTAssertEqual(PerformanceChartView.xAxisLabel(for: dates[1], period: .oneMonth, stepsThroughDays: true), "07 Dec")
+        XCTAssertEqual(PerformanceChartView.tooltipString(dates[2], intraday: true), "Tue, 08 Dec 9:30 AM")
+        XCTAssertEqual(PerformanceChartView.tooltipString(dates[0], intraday: false), "07 Dec 2026")
+    }
 }

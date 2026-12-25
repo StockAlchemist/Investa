@@ -245,3 +245,99 @@ def test_the_month_is_anchored_on_the_last_regular_close_before_it():
         "12-31 16:00",
     ]
     assert values[0] == 1001.0  # the 15:30 bar, not the 16:00 one
+
+
+# --- 1M, 3M and 6M in half-hour and hourly steps -----------------------------
+
+
+@pytest.mark.parametrize("period, interval", [("1m", "30m"), ("3m", "1h"), ("6m", "1h")])
+def test_the_fine_steps_start_where_the_daily_graph_does(period, interval):
+    """The baseline is the daily frame's own close for the day before the
+    window, not the last bar's price, or every return on the graph would
+    disagree with the daily one."""
+    asked, values = [], []
+    # _history returns one frame for both requests, so 16:00 on the baseline day
+    # is the daily row there and the bar before it is the last one of the session.
+    today = date(2026, 12, 8)
+    probe = []
+    _history([_ny("2026-01-02 12:00")], period, interval, today, asked=probe)
+    start = probe[-1][0]
+    kept = _history(
+        [
+            _ny(f"{start} 15:30"),
+            _ny(f"{start} 16:00"),
+            _ny("2026-12-07 10:00"),
+            _ny("2026-12-08 10:00"),
+        ],
+        period,
+        interval,
+        today,
+        asked=asked,
+        values=values,
+    )
+    # The daily request comes first and spans the whole ledger, as a client's
+    # own daily request does, so the two share one cache entry.
+    assert asked[0][0] == date(2020, 1, 1)
+    assert asked[1][0] == start
+    assert kept[0] == _ny(f"{start} 16:00")
+    assert values[0] == 1001.0  # the daily row's value, not the 15:30 bar's
+
+
+def test_the_baseline_carries_the_official_close_on_the_bars_scale():
+    close = _ny("2026-11-06 16:00")
+    bars = pd.DataFrame(
+        {
+            "Portfolio Value": [990.0, 1000.0, 1010.0],
+            "Portfolio Accumulated Gain": [1.0, 1.1, 1.111],
+            "SPY Price": [499.0, 500.0, 505.0],
+            "SPY Accumulated Gain": [1.0, 1.2, 1.212],
+        },
+        index=pd.DatetimeIndex(
+            [_ny("2026-11-06 14:30"), _ny("2026-11-06 15:30"), _ny("2026-11-09 09:30")]
+        ).tz_convert("UTC"),
+    )
+    daily = pd.DataFrame(
+        {
+            "Portfolio Value": [1005.0],
+            "Portfolio Accumulated Gain": [7.0],
+            "SPY Price": [502.5],
+            "SPY Accumulated Gain": [9.0],
+        },
+        index=pd.DatetimeIndex([close]).tz_convert("UTC"),
+    )
+    day = date(2026, 11, 6)
+    row = ps._anchor_at_daily_close(bars, daily, day, close, ["SPY"]).iloc[0]
+    assert row["Portfolio Value"] == 1005.0
+    assert row["Portfolio Accumulated Gain"] == pytest.approx(1.1 * 1.005)
+    assert row["SPY Price"] == 502.5
+    assert row["SPY Accumulated Gain"] == pytest.approx(1.2 * 1.005)
+
+    # Nothing usable: the caller falls back to the last bar.
+    assert ps._anchor_at_daily_close(bars, None, day, close, []) is None
+    assert ps._anchor_at_daily_close(bars, daily, date(2026, 11, 5), close, []) is None
+    assert (
+        ps._anchor_at_daily_close(bars, daily.assign(**{"Portfolio Value": 0.0}), day, close, [])
+        is None
+    )
+
+
+def _bars(days, price=100.0):
+    index = pd.DatetimeIndex([_ny(f"{d} 10:00") for d in days]).tz_convert("UTC")
+    return pd.DataFrame({"price": [price + i for i in range(len(days))]}, index=index)
+
+
+def test_a_partial_intraday_archive_is_not_used():
+    covers = market_data._intraday_archive_covers
+    start = date(2026, 11, 2)
+    whole = [d.date() for d in pd.bdate_range("2026-11-02", "2026-12-04")]
+    assert covers(_bars(whole), start)
+    # Last week only.
+    assert not covers(_bars(whole[-5:]), start)
+    # A hole in the middle.
+    assert not covers(_bars(whole[:3] + whole[-5:]), start)
+    # Bars saved before and after a 2-for-1 split.
+    split = _bars(whole)
+    split.iloc[10:, 0] /= 2
+    assert not covers(split, start)
+    # A long weekend is not a hole.
+    assert covers(_bars([date(2026, 11, 25), date(2026, 11, 30)]), date(2026, 11, 25))

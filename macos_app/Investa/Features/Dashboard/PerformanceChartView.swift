@@ -50,19 +50,22 @@ struct PerformanceChartView: View {
         let fxDomain: ClosedRange<Double>
         let showFX: Bool
         let fxSeriesName: String
+        /// 1M, 3M and 6M once their finer points arrive: instants on the market
+        /// clock, under date labels.
+        let stepsThroughDays: Bool
         var isEmpty: Bool { series.isEmpty }
     }
 
     /// The points the chart draws: the series as fetched, with the live value
-    /// at the end of a daily period during any trading session. Not for 1D/5D,
-    /// whose last bar is already live, or a custom range ending before today.
+    /// at its end during any trading session. Not for 1D/5D, whose last bar is
+    /// already live, or a custom range ending before today.
     private var plotted: [PerformancePoint] {
         if period == .oneDay || period == .fiveDays || liveValue == nil { return points }
         let today = MarketTime.todayISO(timeZone: MarketTime.defaultTimeZoneIdentifier)
         // `customTo` is a picker date, read on the device's clock as
         // `AppState.customToYMD` reads it; in UTC it is a day early east of it.
         if period == .custom, MarketTime.isoFormatter().string(from: customTo) < today { return points }
-        return PerformancePoint.withLiveDailyPoint(points, liveValue: liveValue, today: today)
+        return PerformancePoint.withLivePoint(points, liveValue: liveValue, today: today)
     }
 
     /// The 1D chart's trading day: the backend's window for the day of the
@@ -131,7 +134,8 @@ struct PerformanceChartView: View {
             fxPoints: fxPoints,
             fxDomain: chartDomain(fxPoints.map(\.rate), pad: 0.05),
             showFX: showFX,
-            fxSeriesName: fxName
+            fxSeriesName: fxName,
+            stepsThroughDays: period != .oneDay && period != .fiveDays && PerformancePoint.isIntradaySeries(points)
         )
     }
 
@@ -403,11 +407,11 @@ struct PerformanceChartView: View {
                     }
                 }
                 .chartXAxis {
-                    let ticks = xIndexTicks(dates)
+                    let ticks = xIndexTicks(dates, stepsThroughDays: model.stepsThroughDays)
                     AxisMarks(values: ticks) { value in
                         if let idx = value.as(Int.self), idx >= 0, idx < dates.count {
                             AxisValueLabel(anchor: ChartAxis.anchor(idx, in: ticks)) {
-                                Text(xAxisLabel(for: dates[idx], period: period)).fixedSize()
+                                Text(Self.xAxisLabel(for: dates[idx], period: period, stepsThroughDays: model.stepsThroughDays)).fixedSize()
                             }
                         }
                     }
@@ -463,7 +467,7 @@ struct PerformanceChartView: View {
             rows.append(ChartTooltipRow(color: Theme.fx, label: "FX Ret", value: Fmt.percent(fp.ret)))
         }
         guard !rows.isEmpty else { return nil }
-        return ChartTooltipContent(title: tooltipString(date), rows: rows)
+        return ChartTooltipContent(title: Self.tooltipString(date, intraday: period == .oneDay || period == .fiveDays || model.stepsThroughDays), rows: rows)
     }
 
     /// Y-axis label: dynamically formats K, M, B for both value and percent
@@ -506,8 +510,8 @@ struct PerformanceChartView: View {
         return .secondary
     }
 
-    private func tooltipString(_ d: Date) -> String {
-        let f = period == .oneDay || period == .fiveDays
+    static func tooltipString(_ d: Date, intraday: Bool) -> String {
+        let f = intraday
             ? MarketTime.formatter("EEE, dd MMM h:mm a", timeZone: MarketTime.defaultZone)
             : MarketTime.formatter("dd MMM yyyy", timeZone: MarketTime.utc)
         return f.string(from: d)
@@ -533,15 +537,29 @@ struct PerformanceChartView: View {
     }
 
     /// The same, for the index scale every other period plots against.
-    private func xIndexTicks(_ dates: [Date]) -> [Int] {
-        ChartAxis.ticks(Array(dates.indices), count: xLabelCapacity)
+    /// A graph that steps through the day is labelled at the start of its days.
+    private func xIndexTicks(_ dates: [Date], stepsThroughDays: Bool) -> [Int] {
+        ChartAxis.ticks(stepsThroughDays ? Self.dayStarts(dates) : Array(dates.indices), count: xLabelCapacity)
+    }
+
+    /// The index of the first point of each New York day.
+    static func dayStarts(_ dates: [Date]) -> [Int] {
+        var previous: String?
+        return dates.indices.filter { i in
+            let day = SessionChart.nyDay(dates[i])
+            defer { previous = day }
+            return day != previous
+        }
     }
 
     private func xAxisLabel(for d: Date, period: Period) -> String {
         Self.xAxisLabel(for: d, period: period)
     }
 
-    static func xAxisLabel(for d: Date, period: Period) -> String {
+    static func xAxisLabel(for d: Date, period: Period, stepsThroughDays: Bool = false) -> String {
+        if stepsThroughDays {
+            return MarketTime.formatter("dd MMM", timeZone: MarketTime.defaultZone).string(from: d)
+        }
         let f: DateFormatter
         switch period {
         case .oneDay: f = MarketTime.formatter("h:mm a", timeZone: MarketTime.defaultZone)

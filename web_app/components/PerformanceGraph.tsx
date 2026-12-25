@@ -16,7 +16,7 @@ import {
     ReferenceLine,
     ReferenceArea
 } from 'recharts';
-import { boundsForInstant, extendedRuns, sessionTicks, withLiveDailyPoint, type SessionWindow } from '@/lib/market_session';
+import { boundsForInstant, dayStartTicks, extendedRuns, isIntradaySeries, nyDate, sessionTicks, withLivePoint, type SessionWindow } from '@/lib/market_session';
 import PeriodSelector from './PeriodSelector';
 
 import { PerformanceData } from '../lib/api';
@@ -144,14 +144,14 @@ export default function PerformanceGraph({
         );
     }, [data]);
 
-    // Daily periods end on the live value during any trading session. Not for
-    // the intraday periods (their last bar is already live) or a custom range
-    // that ends before today.
+    // Every period but 1D and 5D ends on the live value during any trading
+    // session (those two are polled each minute, so their last bar is already
+    // live). Not a custom range that ends before today.
     const today = marketToday(DEFAULT_MARKET_TIMEZONE);
     const liveData = useMemo(() => {
         if (!data || period === '1d' || period === '5d') return data;
         if (period === 'custom' && customToDate && customToDate < today) return data;
-        return withLiveDailyPoint(data, liveValue, today);
+        return withLivePoint(data, liveValue, today);
     }, [data, period, customToDate, liveValue, today]);
 
     const processedData = useMemo(() => {
@@ -286,7 +286,17 @@ export default function PerformanceGraph({
         [dayBounds],
     );
 
-    const xTicks = useMemo(() => (dayBounds ? sessionTicks(dayBounds) : undefined), [dayBounds]);
+    // 1M, 3M and 6M step through the day once their finer points arrive; their
+    // labels stay dates, one at the start of each day that fits.
+    const stepsThroughDays = useMemo(
+        () => period !== '1d' && period !== '5d' && isIntradaySeries(data ?? []),
+        [period, data],
+    );
+
+    const xTicks = useMemo(() => {
+        if (dayBounds) return sessionTicks(dayBounds);
+        return stepsThroughDays ? dayStartTicks(chartedData.map(d => d.timestamp)) : undefined;
+    }, [dayBounds, stepsThroughDays, chartedData]);
 
     // Pre-market and after hours sit on a faint neutral band, so the regular
     // session stays easy to pick out. 1D shades the window's two ends; 5D, on a
@@ -373,10 +383,10 @@ export default function PerformanceGraph({
         );
     }
 
-    // 1D and 5D carry real instants, read on the market clock. Every other
-    // period is daily bars at UTC midnight, whose day is read in UTC — on New
-    // York's clock they fall on the evening before (see `chartDay`).
-    const isIntraday = period === '1d' || period === '5d';
+    // A series that steps through the day carries real instants, read on the
+    // market clock. The others are daily points, whose day is read in UTC (see
+    // `chartDay`).
+    const isIntraday = period === '1d' || period === '5d' || stepsThroughDays;
 
     const formatXAxis = (tickItem: number) => {
         if (period === '1d') {
@@ -385,7 +395,7 @@ export default function PerformanceGraph({
             // Day + hour for context; no date, so no ordering to get wrong.
             return new Date(tickItem).toLocaleString(undefined, { calendar: 'gregory', timeZone: 'America/New_York', weekday: 'short', hour: '2-digit' });
         }
-        const day = chartDay(tickItem);
+        const day = stepsThroughDays ? nyDate(tickItem) : chartDay(tickItem);
         if (['3y', '5y', '10y', 'all', 'custom'].includes(period)) {
             // Long periods or custom range: Show Month + Year if range is large
             const showYear = period !== 'custom' || !customToDate || !customFromDate || (new Date(customToDate).getTime() - new Date(customFromDate).getTime() > 1000 * 60 * 60 * 24 * 365);
@@ -521,7 +531,7 @@ export default function PerformanceGraph({
     const isContinuous = period === '1d';
 
     return (
-        <div ref={containerRef} className="metric-card card-shine p-4 sm:p-6 mb-6 overflow-visible relative transition-all duration-300 group/section">
+        <div data-testid="performance-graph" ref={containerRef} className="metric-card card-shine p-4 sm:p-6 mb-6 overflow-visible relative transition-all duration-300 group/section">
 
             <div className="mb-4 md:mb-6">
                 <div className="flex flex-col items-start gap-1 md:flex-row md:justify-between md:items-center md:gap-0 mb-2 md:mb-4">
@@ -628,7 +638,7 @@ export default function PerformanceGraph({
                             <XAxis
                                 dataKey="timestamp"
                                 domain={isContinuous ? xDomain : undefined}
-                                ticks={isContinuous ? xTicks : undefined}
+                                ticks={xTicks}
                                 type={isContinuous ? "number" : "category"}
                                 scale={isContinuous ? "time" : undefined}
                                 tickFormatter={formatXAxis}
@@ -714,7 +724,7 @@ export default function PerformanceGraph({
                             <XAxis
                                 dataKey="timestamp"
                                 domain={isContinuous ? xDomain : undefined}
-                                ticks={isContinuous ? xTicks : undefined}
+                                ticks={xTicks}
                                 type={isContinuous ? "number" : "category"}
                                 scale={isContinuous ? "time" : undefined}
                                 tickFormatter={formatXAxis}
@@ -793,7 +803,7 @@ export default function PerformanceGraph({
                             <XAxis
                                 dataKey="timestamp"
                                 domain={isContinuous ? xDomain : undefined}
-                                ticks={isContinuous ? xTicks : undefined}
+                                ticks={xTicks}
                                 type={isContinuous ? "number" : "category"}
                                 scale={isContinuous ? "time" : undefined}
                                 tickFormatter={formatXAxis}

@@ -3984,9 +3984,9 @@ def calculate_historical_performance(
 
                             is_intra = any(x in interval for x in ["m", "h", "min"])
                             if is_intra:
+                                # Last price known, as the port (see there).
                                 bm_series_aligned = (
-                                    bm_series.reindex(daily_df.index)
-                                    .interpolate(method="time")
+                                    bm_series.reindex(daily_df.index, method="ffill")
                                     .ffill()
                                     .bfill()
                                 )

@@ -177,3 +177,35 @@ def test_benchmarks_are_fetched_daily_unless_intraday(monkeypatch, tmp_path, int
             use_daily_results_cache=False, num_processes=1,
         )  # fmt: skip
         assert seen == [expected], (mod.__name__, seen)
+
+
+def test_an_index_stamped_on_the_half_hour_keeps_its_own_prices(monkeypatch, tmp_path):
+    """Yahoo stamps an index's hourly bars 09:30, 10:30. On the hourly grid an
+    exact match finds none of them, and a line drawn between the few that do
+    match is not the index."""
+    txs, *_ = _inputs(np.random.default_rng(99))
+    bars = pd.date_range("2024-06-10 13:30", "2024-06-14 19:30", freq="h", tz="UTC")
+    bars = bars[(bars.hour >= 13) & (bars.hour <= 19)]
+    index = pd.Series(100.0 + np.arange(len(bars)) % 7, index=bars)
+
+    class Provider(FakeProvider):
+        def get_historical_data(self, *args, **kwargs):
+            out, failed = super().get_historical_data(*args, **kwargs)
+            if kwargs.get("interval", "1d") != "1d":
+                out["^GSPC"] = index.to_frame("price")
+            return out, failed
+
+    monkeypatch.setattr(config, "get_app_cache_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(new, "get_shared_mdp", lambda **kw: Provider(5, "plain"))
+    frame = new.calculate_historical_performance(
+        txs.copy(), None, set(), {}, date(2024, 6, 10), date(2024, 6, 14), "1h", ["^GSPC"], "USD",
+        {"SCBS": "THB"}, "USD", use_daily_results_cache=False, num_processes=1,
+        include_accounts=None, manual_overrides_dict={}, original_csv_file_path=None,
+    )[0]  # fmt: skip
+    prices = frame["^GSPC Price"].dropna()
+    if prices.index.tz is None:
+        prices.index = prices.index.tz_localize("UTC")
+    prices = prices[prices.index >= bars[0]]
+    assert len(prices) > 20
+    expected = index.reindex(prices.index, method="ffill")
+    np.testing.assert_allclose(prices.to_numpy(), expected.to_numpy())
