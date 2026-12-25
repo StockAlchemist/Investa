@@ -421,6 +421,13 @@ def _calculate_daily_net_cash_flow_vectorized(
                             None
                         )
 
+        # A flow off an intraday grid belongs to the next grid point (see the port).
+        dates = daily_net_flow_add.index
+        if not dates.isin(date_range).all():
+            at = date_range.searchsorted(dates).clip(None, len(date_range) - 1)
+            daily_net_flow_add.index = dates.where(dates < date_range[0], date_range[at])
+            daily_net_flow_add = daily_net_flow_add.groupby(level=0).sum()
+
         # SNAPPING: Aggregate any transactions occurring BEFORE the start date into a single 'Initial Flow'
         # slot on the first day of the range. This ensures Cumulative Net Flow (COST) is accurate
         # and prevents 0-base TWR spikes.

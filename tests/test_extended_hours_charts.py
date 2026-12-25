@@ -341,3 +341,43 @@ def test_a_partial_intraday_archive_is_not_used():
     assert not covers(split, start)
     # A long weekend is not a hole.
     assert covers(_bars([date(2026, 11, 25), date(2026, 11, 30)]), date(2026, 11, 25))
+
+
+def test_a_deposit_off_the_intraday_grid_lands_on_its_next_point():
+    """Transactions are dated at midnight UTC. A Monday's or a Saturday's falls
+    between the grid's bars, and used to be lost: the money read as a gain."""
+    from portfolio_cashflows import _calculate_daily_net_cash_flow_vectorized
+
+    grid = pd.DatetimeIndex(
+        [
+            _ny("2026-12-03 16:00"),  # Thursday
+            _ny("2026-12-03 19:00"),  # Friday 4 December at midnight UTC
+            _ny("2026-12-04 10:00"),
+            _ny("2026-12-07 04:00"),  # Monday
+            _ny("2026-12-07 10:00"),
+        ]
+    ).tz_convert("UTC")
+    dates = ["2026-12-01", "2026-12-04", "2026-12-05", "2026-12-07"]
+    amounts = [1.0, 10.0, 100.0, 1000.0]
+    txs = pd.DataFrame(
+        {
+            "Date": pd.to_datetime(dates),
+            "Type": "deposit",
+            "Symbol": "$CASH",
+            "Quantity": amounts,
+            "Price/Share": 1.0,
+            "Total Amount": amounts,
+            "Commission": 0.0,
+            "Account": "A",
+            "To Account": None,
+            "Local Currency": "USD",
+            "Split Ratio": None,
+            "Note": "",
+            "original_index": range(4),
+        }
+    )
+    flows, _ = _calculate_daily_net_cash_flow_vectorized(
+        grid, txs, "USD", {}, "USD", None, {}, {}
+    )
+    assert list(flows.index) == list(grid)
+    assert flows.tolist() == [1.0, 10.0, 0.0, 1100.0, 0.0]

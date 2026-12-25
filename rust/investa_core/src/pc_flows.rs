@@ -563,6 +563,31 @@ pub fn pc_daily_net_cash_flow_vectorized<'py>(
             }
         }
 
+        // A flow is dated at midnight UTC, which an intraday grid holds only
+        // when the evening before was a trading one. The replay counts it from
+        // the next grid point, so its flow belongs there too: left off the grid
+        // it would be lost, and the money would read as a gain.
+        let on_grid = add.getattr("index")?.call_method1("isin", (date_range,))?;
+        if !on_grid.call_method0("all")?.is_truthy()? {
+            let at = date_range
+                .call_method1("searchsorted", (add.getattr("index")?,))?
+                .call_method1("clip", (py.None(), date_range.len()? as i64 - 1))?;
+            let early = add
+                .getattr("index")?
+                .rich_compare(date_range.get_item(0)?, CompareOp::Lt)?;
+            let snapped = date_range.get_item(at)?;
+            // Those before the range keep their own dates for the step below.
+            add.setattr(
+                "index",
+                add.getattr("index")?
+                    .call_method1("where", (early, snapped))?,
+            )?;
+            let kw = kwargs(py, &[("level", &0i64.into_pyobject(py)?.into_any())])?;
+            add = add
+                .call_method("groupby", (), Some(&kw))?
+                .call_method0("sum")?;
+        }
+
         // Flows before the range land on its first day as one initial flow.
         let start_ts = date_range.get_item(0)?;
         let pre = add
