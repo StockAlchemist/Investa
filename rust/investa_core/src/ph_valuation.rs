@@ -638,7 +638,7 @@ fn first_column<'py>(df: &Bound<'py, PyAny>, with_rate: bool) -> PyResult<Option
 }
 
 /// A currency's rate per USD over the range (linear across gaps, then
-/// filled), from `CUR=X`, or `USDTHB=X` / `USDCUR=X` when that is missing;
+/// filled; on an intraday grid, the last rate quoted), from `CUR=X`, or `USDTHB=X` / `USDCUR=X` when that is missing;
 /// `None` when there is no usable table.
 fn rate_per_usd<'py>(
     py: Python<'py>,
@@ -647,6 +647,7 @@ fn rate_per_usd<'py>(
     upper: &Bound<'py, PyAny>,
     historical_fx_yf: &Bound<'py, PyAny>,
     date_range: &Bound<'py, PyAny>,
+    intraday: bool,
 ) -> PyResult<Option<Bound<'py, PyAny>>> {
     let code = o.fmt(upper)?;
     let mut pair = format!("{code}=X");
@@ -679,6 +680,20 @@ fn rate_per_usd<'py>(
     // A USD-per-unit pair (EURUSD=X) is inverted to units per USD.
     if pair.ends_with("USD=X") && !pair.starts_with("USD") {
         s = o.fl(1.0).div(&s)?;
+    }
+    if intraday {
+        // A currency's hourly bars are stamped on the hour and a stock's on
+        // the half hour. The hour's bar runs to the same moment as the stock's.
+        return Ok(Some(
+            s.call_method0("sort_index")?
+                .call_method(
+                    "reindex",
+                    (date_range,),
+                    Some(&kwargs(py, &[("method", &pystr(py, "ffill"))])?),
+                )?
+                .call_method0("ffill")?
+                .call_method0("bfill")?,
+        ));
     }
     Ok(Some(
         s.call_method1("reindex", (date_range,))?
@@ -714,7 +729,11 @@ pub fn ph_value_daily_holdings<'py>(
     interval: &Bound<'py, PyAny>,
     manual_overrides_dict: &Bound<'py, PyAny>,
 ) -> PyResult<(Bound<'py, PyAny>, bool, String)> {
-    let _ = interval;
+    // As `is_intraday_request` has it when the grid is built.
+    let intraday = matches!(
+        interval.extract::<String>().unwrap_or_default().as_str(),
+        "1m" | "2m" | "5m" | "15m" | "30m" | "60m" | "90m" | "1h"
+    );
     let m = ph(py)?;
     let o = Ops::new(py)?;
     let pd = py.import("pandas")?;
@@ -840,7 +859,15 @@ pub fn ph_value_daily_holdings<'py>(
         pd.getattr("Series")?
             .call((1.0,), Some(&kwargs(py, &[("index", date_range)])?))?
     } else {
-        match rate_per_usd(py, &pd, &o, &target_upper, historical_fx_yf, date_range)? {
+        match rate_per_usd(
+            py,
+            &pd,
+            &o,
+            &target_upper,
+            historical_fx_yf,
+            date_range,
+            intraday,
+        )? {
             Some(s) => s,
             None => pd
                 .getattr("Series")?
@@ -878,7 +905,15 @@ pub fn ph_value_daily_holdings<'py>(
                     .call((1.0,), Some(&kwargs(py, &[("index", date_range)])?))?,
             )
         } else {
-            rate_per_usd(py, &pd, &o, &local_upper, historical_fx_yf, date_range)?
+            rate_per_usd(
+                py,
+                &pd,
+                &o,
+                &local_upper,
+                historical_fx_yf,
+                date_range,
+                intraday,
+            )?
         };
         let rates = match local_rate {
             None => {

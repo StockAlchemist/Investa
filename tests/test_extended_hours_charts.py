@@ -306,23 +306,36 @@ def test_the_baseline_carries_the_official_close_on_the_bars_scale():
         index=pd.DatetimeIndex([close]).tz_convert("UTC"),
     )
     day = date(2026, 11, 6)
-    row = ps._anchor_at_daily_close(bars, daily, day, close, ["SPY"], "USD").iloc[0]
+    row = ps._anchor_at_daily_close(bars, daily, day, close, ["SPY"]).iloc[0]
     assert row["Portfolio Value"] == 1005.0
     assert row["Portfolio Accumulated Gain"] == pytest.approx(1.1 * 1.005)
     assert row["SPY Price"] == 502.5
     assert row["SPY Accumulated Gain"] == pytest.approx(1.2 * 1.005)
 
-    # In baht the daily value was converted at a rate a day old: the bar's stands.
-    row = ps._anchor_at_daily_close(bars, daily, day, close, ["SPY"], "THB").iloc[0]
+    # In baht the daily row was converted at 33.0 and the last bar at 33.66: the
+    # official close, at the bar's rate.
+    pair = lambda stamp, rate: {  # noqa: E731
+        "THB=X": pd.DataFrame({"price": [rate]}, index=pd.DatetimeIndex([stamp]))
+    }
+    daily_fx = pair(pd.Timestamp("2026-11-06", tz="UTC"), 33.0)
+    scale = ps._fx_scale("THB", daily_fx, pair(_ny("2026-11-06 15:00"), 33.66), close)
+    assert scale == pytest.approx(1.02)
+    row = ps._anchor_at_daily_close(bars, daily, day, close, ["SPY"], scale).iloc[0]
+    assert row["Portfolio Value"] == pytest.approx(1005.0 * 1.02)
+    assert row["Portfolio Accumulated Gain"] == pytest.approx(1.1 * 1.005 * 1.02)
+    assert row["SPY Price"] == 502.5
+    # The rate quoted after the close is not the close's.
+    assert ps._fx_scale("THB", daily_fx, pair(close, 40.0), close) is None
+    # Without a rate the last bar stands.
+    row = ps._anchor_at_daily_close(bars, daily, day, close, ["SPY"], None).iloc[0]
     assert row["Portfolio Value"] == 1000.0
     assert row["Portfolio Accumulated Gain"] == 1.1
-    assert row["SPY Price"] == 502.5
 
     # Nothing usable: the caller falls back to the last bar.
-    assert ps._anchor_at_daily_close(bars, None, day, close, [], "USD") is None
-    assert ps._anchor_at_daily_close(bars, daily, date(2026, 11, 5), close, [], "USD") is None
+    assert ps._anchor_at_daily_close(bars, None, day, close, []) is None
+    assert ps._anchor_at_daily_close(bars, daily, date(2026, 11, 5), close, []) is None
     assert (
-        ps._anchor_at_daily_close(bars, daily.assign(**{"Portfolio Value": 0.0}), day, close, [], "USD")
+        ps._anchor_at_daily_close(bars, daily.assign(**{"Portfolio Value": 0.0}), day, close, [])
         is None
     )
 

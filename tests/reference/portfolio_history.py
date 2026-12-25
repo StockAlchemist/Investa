@@ -1188,6 +1188,10 @@ def _value_daily_holdings_vectorized(
     # Cache FX series to avoid re-fetching for same currency
     currency_fx_series_cache = {}
 
+    # On an intraday grid a rate is the last one quoted: hourly currency bars
+    # are stamped on the hour, stocks' on the half hour.
+    fx_intraday = interval in ("1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h")
+
     # Pre-fetch Target Currency Rate vs USD (Series)
     # Target Rate = Target / USD
     target_rate_series = None
@@ -1240,7 +1244,9 @@ def _value_daily_holdings_vectorized(
                         t_series = 1.0 / t_series
 
                     target_rate_series = (
-                        t_series.reindex(date_range)
+                        t_series
+                        .sort_index()
+                        .reindex(date_range, method="ffill" if fx_intraday else None)
                         .interpolate(method="linear")
                         .ffill()
                         .bfill()
@@ -1313,7 +1319,9 @@ def _value_daily_holdings_vectorized(
 
                         # FIX: Aggressive backfill for local rates too, but smooth it
                         local_rate_series = (
-                            l_series.reindex(date_range)
+                            l_series
+                        .sort_index()
+                        .reindex(date_range, method="ffill" if fx_intraday else None)
                             .interpolate(method="linear")
                             .ffill()
                             .bfill()

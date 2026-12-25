@@ -563,13 +563,45 @@ async def _get_historical_performance_cached(
 _FINE_STEP_PERIODS = frozenset({"1m", "3m", "6m"})
 
 
+def _fx_scale(
+    currency: str,
+    daily_fx: Optional[Dict[str, pd.DataFrame]],
+    intraday_fx: Optional[Dict[str, pd.DataFrame]],
+    close: pd.Timestamp,
+) -> Optional[float]:
+    """The rate in force at `close` over the daily table's rate for that day;
+    1 in US dollars, None when either rate is missing."""
+    code = currency.upper()
+    if code == "USD":
+        return 1.0
+
+    def rate(tables: Optional[Dict[str, pd.DataFrame]], stamp: pd.Timestamp):
+        for pair in (f"{code}=X", f"USD{code}=X"):
+            table = (tables or {}).get(pair)
+            if table is None or table.empty or "price" not in table.columns:
+                continue
+            quotes = table["price"].dropna()
+            quotes.index = pd.to_datetime(quotes.index, utc=True)
+            quotes = quotes.sort_index()
+            quotes = quotes[quotes.index <= stamp]
+            if not quotes.empty and quotes.iloc[-1] > 0:
+                return float(quotes.iloc[-1])
+        return None
+
+    day = pd.Timestamp(close.tz_convert("America/New_York").date(), tz="UTC")
+    # A bar is stamped with its start: the one begun at the close is later.
+    at_close = rate(intraday_fx, close - pd.Timedelta(seconds=1))
+    of_the_day = rate(daily_fx, day)
+    return at_close / of_the_day if at_close and of_the_day else None
+
+
 def _anchor_at_daily_close(
     bars: pd.DataFrame,
     daily: Optional[pd.DataFrame],
     session_day: date,
     close: pd.Timestamp,
     benchmarks: List[str],
-    currency: str,
+    fx_scale: Optional[float] = 1.0,
 ) -> Optional[pd.DataFrame]:
     """The baseline row for an intraday frame: `session_day`'s official close.
 
@@ -579,10 +611,11 @@ def _anchor_at_daily_close(
     day, with the accumulated gains restated on the bars' own scale. Returns
     None when either frame has nothing usable for the day.
 
-    Outside US dollars the portfolio's own figures stay the last bar's: Yahoo's
-    daily exchange rate is quoted near the start of the day (UTC), so the daily
-    frame converts a 16:00 New York close at a rate some twenty hours old, and
-    the graph would open with that day's currency move as a gain or a loss.
+    `fx_scale` is the exchange rate behind the last bar over the one behind the
+    daily row, 1 in US dollars. Yahoo's daily rate is quoted near the start of
+    the day (UTC), some twenty hours before a 16:00 New York close, and without
+    the correction the graph would open with that day's currency move as a gain
+    or a loss. When it is unknown the portfolio's figures stay the last bar's.
     """
     if daily is None or daily.empty:
         return None
@@ -606,10 +639,11 @@ def _anchor_at_daily_close(
         return float(official) / float(seen)
 
     anchor = last_bar.copy()
-    if currency.upper() == "USD":
+    if fx_scale is not None:
         value_ratio = ratio("Portfolio Value")
         if value_ratio is None:
             return None
+        value_ratio *= fx_scale
         prices = {f"{ticker} Price" for ticker in benchmarks}
         for column in bars.columns:
             if (
@@ -617,7 +651,14 @@ def _anchor_at_daily_close(
                 and column not in prices
                 and not column.endswith("Accumulated Gain")
             ):
-                anchor[column] = row[column]
+                money = column in ("Portfolio Value", "Portfolio Daily Gain")
+                anchor[column] = row[column] * (fx_scale if money else 1.0)
+        if fx_scale != 1.0 and "Absolute Gain ($)" in anchor:
+            # The money put in was converted when it moved; only the value isn't.
+            gain = row["Absolute Gain ($)"] + row["Portfolio Value"] * (fx_scale - 1)
+            if row["Absolute Gain ($)"]:
+                anchor["Absolute ROI (%)"] *= gain / row["Absolute Gain ($)"]
+            anchor["Absolute Gain ($)"] = gain
         if "Portfolio Accumulated Gain" in bars.columns:
             anchor["Portfolio Accumulated Gain"] = (
                 last_bar["Portfolio Accumulated Gain"] * value_ratio
@@ -1387,9 +1428,12 @@ async def _calculate_historical_performance_internal(
     # The daily graph of the same period, for the finer one's baseline. It is
     # the very entry a client's daily request fills, so it is normally cached.
     daily_twin: Optional[pd.DataFrame] = None
+    daily_twin_fx: Optional[Dict[str, pd.DataFrame]] = None
     if is_intraday and period in _FINE_STEP_PERIODS:
         try:
-            daily_twin = (await history(df["Date"].min().date(), "1d"))[0]
+            daily_twin, _, daily_twin_fx, _ = await history(
+                df["Date"].min().date(), "1d"
+            )
         except Exception as e_twin:
             logging.warning(f"API History: no daily baseline for {period}: {e_twin}")
 
@@ -1467,7 +1511,7 @@ async def _calculate_historical_performance_internal(
                             start_date,
                             close,
                             benchmarks or [],
-                            currency,
+                            _fx_scale(currency, daily_twin_fx, historical_fx_yf, close),
                         )
                         if anchor is None:
                             anchor = daily_df[daily_df.index < close].iloc[-1:]
