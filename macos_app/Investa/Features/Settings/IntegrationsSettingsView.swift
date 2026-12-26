@@ -149,6 +149,13 @@ struct IntegrationsSettingsView: View {
     }
 
     private func saveIBKRCredentials() {
+        // The server sends a masked preview, and ignores one sent back. A
+        // token typed onto its end would be dropped without a word.
+        if ibkrToken.contains("\u{2022}"), ibkrToken != settings?.ibkrToken {
+            ToastManager.shared.show(
+                message: "Clear the token field, then paste the whole new token.", style: .error)
+            return
+        }
         isSavingIBKR = true
         Task {
             let saved = await vm.updateIBKR(token: ibkrToken, queryId: ibkrQuery)

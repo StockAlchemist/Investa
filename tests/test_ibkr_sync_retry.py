@@ -87,3 +87,16 @@ def test_sync_succeeds_when_1001_clears_on_retry(client, monkeypatch):
     assert response.status_code == 200
     assert response.json()["status"] == "success"
     assert response.json()["added_count"] == 0
+
+
+def test_failed_request_does_not_log_the_token(monkeypatch, caplog):
+    import requests
+
+    def fail(*args, **kwargs):
+        raise requests.ConnectionError("https://example.com/?t=made-up-token&q=1")
+
+    monkeypatch.setattr(requests, "get", fail)
+    connector = IBKRConnector("made-up-token", "1")
+    connector._make_request("https://example.com/", {"t": "made-up-token", "q": "1"})
+    assert "IBKR API Request failed: ConnectionError" in caplog.text
+    assert "made-up-token" not in caplog.text

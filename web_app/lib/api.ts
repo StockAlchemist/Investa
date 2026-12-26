@@ -650,6 +650,7 @@ export interface Settings {
     display_currency?: string;
     selected_accounts?: string[];
     active_tab?: string;
+    /** A masked preview, like the API keys below. */
     ibkr_token?: string;
     ibkr_query_id?: string;
     // Masked previews (e.g. "••••••••3456"), never the real key —

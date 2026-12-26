@@ -80,7 +80,12 @@ class IBKRConnector:
             response.raise_for_status()
             return response.text
         except Exception as e:
-            self.logger.error(f"IBKR API Request failed: {e}")
+            # Never the exception's own text: it quotes the URL, token included.
+            status = getattr(getattr(e, "response", None), "status_code", None)
+            self.logger.error(
+                f"IBKR API Request failed: {type(e).__name__}"
+                + (f" (HTTP {status})" if status else "")
+            )
             return None
 
     @staticmethod

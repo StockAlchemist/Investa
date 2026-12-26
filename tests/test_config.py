@@ -151,6 +151,8 @@ def test_per_user_config_defaults_to_own_db(tmp_path):
 
 
 API_KEY_ENV_NAMES = (
+    "IBKR_TOKEN",
+    "IBKR_QUERY_ID",
     "GEMINI_API_KEY",
     "FMP_API_KEY",
     "SEC_TH_API_KEY",
@@ -300,3 +302,44 @@ def test_api_key_update_leaves_other_keys_alone(api_key_settings):
     assert os.environ.get("SEC_TH_API_KEY") == "sec_v1"
     assert os.environ.get("BOT_API_KEY") == "bot_v1"
     assert os.environ.get("TIINGO_API_KEY") == "tiingo_v1"
+
+
+def test_ibkr_token_is_saved_in_env_and_never_in_overrides(api_key_settings):
+    """A token saved here must not outlive one renewed in .env."""
+    import json
+
+    import config
+    import server.routes.settings as settings_mod
+
+    manager = api_key_settings.config_manager
+    manager.save_manual_overrides(
+        {"ibkr_token": "old-token-1111", "ibkr_query_id": "1"}
+    )
+
+    api_key_settings.update(ibkr_token="new-token-2222", ibkr_query_id="222")
+    assert config.IBKR_TOKEN == "new-token-2222"
+    assert "IBKR_TOKEN='new-token-2222'" in api_key_settings.env.read_text()
+    with open(manager.MANUAL_OVERRIDES_FILE, encoding="utf-8") as f:
+        saved = json.load(f)
+    assert not saved.get("ibkr_token") and not saved.get("ibkr_query_id")
+
+    # What GET hands out is a preview, and saving it back changes nothing.
+    user = _settings_user()
+    shown = settings_mod.get_settings(current_user=user, config_manager=manager)
+    assert shown["ibkr_token"] == settings_mod._mask_secret("new-token-2222")
+    assert shown["ibkr_query_id"] == "222"
+    api_key_settings.update(ibkr_token=shown["ibkr_token"], ibkr_query_id="333")
+    assert config.IBKR_TOKEN == "new-token-2222"
+    assert config.IBKR_QUERY_ID == "333"
+
+
+def _settings_user():
+    from server.auth import User
+
+    return User(
+        id=1,
+        username="test_user",
+        alias="Tester",
+        is_active=True,
+        created_at="2026-01-01T00:00:00",
+    )
