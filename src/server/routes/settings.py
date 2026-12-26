@@ -214,8 +214,10 @@ def get_settings(
             "account_closure_dates": config_manager.gui_config.get(
                 "account_closure_dates", {}
             ),
-            "ibkr_token": config_manager.manual_overrides.get("ibkr_token")
-            or getattr(config, "IBKR_TOKEN", None),
+            "ibkr_token": _mask_secret(
+                config_manager.manual_overrides.get("ibkr_token")
+                or getattr(config, "IBKR_TOKEN", None)
+            ),
             "ibkr_query_id": config_manager.manual_overrides.get("ibkr_query_id")
             or getattr(config, "IBKR_QUERY_ID", None),
             # Masked previews only - see _mask_secret. Clients show these as a
@@ -308,6 +310,13 @@ def update_settings(
         }
     )
 
+    # The IBKR credentials live in .env too. They used to be saved in
+    # manual_overrides.json, which is tracked by git and outranks .env, so a
+    # token renewed in .env was silently ignored.
+    ibkr_updates = _resolve_api_key_updates(
+        {"IBKR_TOKEN": settings.ibkr_token, "IBKR_QUERY_ID": settings.ibkr_query_id}
+    )
+
     try:
         # Hold the per-user settings lock across the whole load-mutate-save cycle:
         # concurrent updates (e.g. several debounced POSTs from one device) used to
@@ -346,11 +355,10 @@ def update_settings(
             if settings.valuation_overrides is not None:
                 current_overrides["valuation_overrides"] = settings.valuation_overrides
 
-            if settings.ibkr_token is not None:
-                current_overrides["ibkr_token"] = settings.ibkr_token
-
-            if settings.ibkr_query_id is not None:
-                current_overrides["ibkr_query_id"] = settings.ibkr_query_id
+            if ibkr_updates:
+                _write_env_keys(ibkr_updates)
+                for env_key in ibkr_updates:
+                    current_overrides.pop(env_key.lower(), None)
 
             # Update API Keys (.env and runtime environment)
             if api_key_updates:

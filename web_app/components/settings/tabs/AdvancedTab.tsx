@@ -67,14 +67,14 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
 
     useEffect(() => {
         if (!settings) return;
-        setIbkrToken(settings.ibkr_token || '');
-        setIbkrQueryId(settings.ibkr_query_id || '');
         // A refetch must not overwrite a key the user is midway through
         // typing - saving an unrelated section refetches settings, and that
         // would silently discard a pasted-but-unsaved key.
         const seed = (field: string, set: (v: string) => void, value?: string | null) => {
             if (!editedApiKeys.has(field)) set(value || '');
         };
+        seed('ibkr_token', setIbkrToken, settings.ibkr_token);
+        seed('ibkr_query_id', setIbkrQueryId, settings.ibkr_query_id);
         seed('gemini_api_key', setGeminiApiKey, settings.gemini_api_key);
         seed('fmp_api_key', setFmpApiKey, settings.fmp_api_key);
         seed('sec_th_api_key', setSecThApiKey, settings.sec_th_api_key);
@@ -96,12 +96,25 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
     };
 
     const handleSaveIbkr = async () => {
+        // Only what was typed: the token shown is a masked preview.
+        const payload: { ibkr_token?: string; ibkr_query_id?: string } = {};
+        if (editedApiKeys.has('ibkr_token')) payload.ibkr_token = ibkrToken;
+        if (editedApiKeys.has('ibkr_query_id')) payload.ibkr_query_id = ibkrQueryId;
+        const problem = Object.keys(payload).length === 0
+            ? "No IBKR changes to save."
+            : payload.ibkr_token?.includes('\u2022')
+                ? "Error: Clear the token field, then paste the whole new token."
+                : null;
+        if (problem) {
+            setSyncStatus(problem);
+            setTimeout(() => setSyncStatus(null), 5000);
+            return;
+        }
+
         setIsSavingIbkr(true);
         try {
-            await updateSettings({
-                ibkr_token: ibkrToken,
-                ibkr_query_id: ibkrQueryId
-            });
+            await updateSettings(payload);
+            setEditedApiKeys((prev) => new Set([...prev].filter((f) => !f.startsWith('ibkr_'))));
             await queryClient.invalidateQueries({ queryKey: ['settings', user?.username] });
             setSyncStatus("Settings saved successfully.");
         } catch (err: unknown) {
@@ -123,7 +136,7 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
             anthropic_api_key: anthropicApiKey,
         };
         const payload: Record<string, string> = {};
-        editedApiKeys.forEach((field) => { payload[field] = values[field]; });
+        editedApiKeys.forEach((field) => { if (field in values) payload[field] = values[field]; });
         if (Object.keys(payload).length === 0) {
             setApiKeyStatus("No API key changes to save.");
             setTimeout(() => setApiKeyStatus(null), 5000);
@@ -133,7 +146,7 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
         setIsSavingApiKeys(true);
         try {
             await updateSettings(payload);
-            setEditedApiKeys(new Set());
+            setEditedApiKeys((prev) => new Set([...prev].filter((f) => f.startsWith('ibkr_'))));
             await queryClient.invalidateQueries({ queryKey: ['settings', user?.username] });
             setApiKeyStatus("API keys saved successfully.");
         } catch (err: unknown) {
@@ -347,7 +360,8 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
                             type="password"
                             placeholder="Your IBKR Flex Token"
                             value={ibkrToken}
-                            onChange={(e) => setIbkrToken(e.target.value)}
+                            onChange={(e) => { markApiKeyEdited('ibkr_token'); setIbkrToken(e.target.value); }}
+                            onFocus={(e) => e.target.select()}
                             className={inputClassName}
                         />
                     </div>
@@ -357,7 +371,7 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
                             type="text"
                             placeholder="e.g. 123456"
                             value={ibkrQueryId}
-                            onChange={(e) => setIbkrQueryId(e.target.value)}
+                            onChange={(e) => { markApiKeyEdited('ibkr_query_id'); setIbkrQueryId(e.target.value); }}
                             className={inputClassName}
                         />
                     </div>
