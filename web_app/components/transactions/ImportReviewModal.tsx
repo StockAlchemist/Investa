@@ -240,7 +240,7 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
                                             type="text"
                                             value={tx.Date}
                                             onChange={(e) => handleUpdateReviewTransaction(idx, { ...tx, Date: e.target.value })}
-                                            className="bg-transparent border-none text-[12px] p-0 w-full focus:ring-0 text-muted-foreground"
+                                            className="bg-transparent border-none text-[12px] p-0 w-full min-w-20 focus:ring-0 text-muted-foreground"
                                         />
                                     </td>
                                     <td className="px-4 py-3">
@@ -271,7 +271,7 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
                                                 type="text"
                                                 value={tx.Symbol}
                                                 onChange={(e) => handleUpdateReviewTransaction(idx, { ...tx, Symbol: e.target.value.toUpperCase() })}
-                                                className="bg-transparent border-none text-sm p-0 w-full font-bold focus:ring-0"
+                                                className="bg-transparent border-none text-sm p-0 w-full min-w-20 font-bold focus:ring-0"
                                             />
                                             {isDuplicate && (
                                                 <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-400 text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap">
@@ -286,7 +286,7 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
                                             type="number"
                                             value={tx.Quantity}
                                             onChange={(e) => handleUpdateReviewTransaction(idx, { ...tx, Quantity: parseFloat(e.target.value) || 0 })}
-                                            className="bg-transparent border-none text-right text-sm p-0 w-full focus:ring-0 tabular-nums"
+                                            className="bg-transparent border-none text-right text-sm p-0 w-full min-w-20 focus:ring-0 tabular-nums"
                                         />
                                     </td>
                                     <td className="px-4 py-3">
@@ -294,7 +294,7 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
                                             type="number"
                                             value={tx["Price/Share"]}
                                             onChange={(e) => handleUpdateReviewTransaction(idx, { ...tx, "Price/Share": parseFloat(e.target.value) || 0 })}
-                                            className="bg-transparent border-none text-right text-sm p-0 w-full focus:ring-0 tabular-nums"
+                                            className="bg-transparent border-none text-right text-sm p-0 w-full min-w-20 focus:ring-0 tabular-nums"
                                         />
                                     </td>
                                     <td className="px-4 py-3">
@@ -302,7 +302,7 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
                                             type="number"
                                             value={tx["Total Amount"]}
                                             onChange={(e) => handleUpdateReviewTransaction(idx, { ...tx, "Total Amount": parseFloat(e.target.value) || 0 })}
-                                            className="bg-transparent border-none text-right text-sm p-0 w-full focus:ring-0 font-bold tabular-nums"
+                                            className="bg-transparent border-none text-right text-sm p-0 w-full min-w-20 focus:ring-0 font-bold tabular-nums"
                                         />
                                     </td>
                                     <td className="px-4 py-3">
@@ -312,7 +312,7 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
                                             placeholder="Account"
                                             list="import-review-accounts"
                                             onChange={(e) => handleUpdateReviewTransaction(idx, { ...tx, Account: e.target.value })}
-                                            className="bg-transparent border-none text-xs p-0 w-full focus:ring-0 text-muted-foreground"
+                                            className="bg-transparent border-none text-xs p-0 w-full min-w-28 focus:ring-0 text-muted-foreground"
                                         />
                                     </td>
                                     <td className="px-4 py-3 text-right">

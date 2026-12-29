@@ -144,5 +144,6 @@ test.describe('Transactions Journey', () => {
 
         await page.getByRole('button', { name: 'Import 1' }).click();
         await expect.poll(() => imported?.transactions.map(tx => tx.Symbol)).toEqual(['NVDA']);
+        await expect(page.getByRole('button', { name: /^Import \d/ })).toHaveCount(0);
     });
 });
