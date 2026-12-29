@@ -20,8 +20,10 @@ def upload(monkeypatch, tmp_path):
 
     seen = {}
 
-    def fake_parse(path, **_):
+    def fake_parse(path, password=None, **_):
         seen["path"] = path
+        if password != "right" and b"locked" in open(path, "rb").read():
+            raise routes.PdfLockedError("This PDF is password-protected.")
         seen["bytes"] = open(path, "rb").read()
         return [{"Symbol": "AAPL"}]
 
@@ -32,9 +34,10 @@ def upload(monkeypatch, tmp_path):
     )
     client = TestClient(app)
 
-    def post(filename, body=b"%PDF-1.4 statement"):
+    def post(filename, body=b"%PDF-1.4 statement", **form):
         return client.post(
             "/api/transactions/parse_document",
+            data=form,
             files={"file": (filename, body, "application/pdf")},
         )
 
@@ -60,4 +63,27 @@ def test_an_oversized_upload_is_refused_and_removed(upload, monkeypatch):
     resp = post("big.pdf", b"x" * 11)
     assert resp.status_code == 413
     assert "path" not in seen
+    assert os.listdir(temp_dir) == []
+
+
+def test_a_locked_pdf_asks_for_its_password(upload):
+    post, _, temp_dir = upload
+    resp = post("dime.pdf", b"%PDF-1.4 locked")
+    assert resp.status_code == 423
+    assert "password" in resp.json()["detail"]
+    assert os.listdir(temp_dir) == []
+    assert post("dime.pdf", b"%PDF-1.4 locked", password="right").status_code == 200
+    assert os.listdir(temp_dir) == []
+
+
+def test_a_document_it_cannot_import_says_why(upload, monkeypatch):
+    from server.routes import transactions as routes
+
+    def refuse(*_, **__):
+        raise routes.UnsupportedDocumentError("No transactions in it.")
+
+    monkeypatch.setattr(routes, "extract_transactions_from_file", refuse)
+    post, _, temp_dir = upload
+    resp = post("statement.pdf")
+    assert (resp.status_code, resp.json()["detail"]) == (415, "No transactions in it.")
     assert os.listdir(temp_dir) == []

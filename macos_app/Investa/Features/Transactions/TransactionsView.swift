@@ -34,7 +34,10 @@ struct TransactionsView: View {
     @State private var pendingBulkDelete = false
     // Import / IBKR
     @State private var reviewTransactions: [Transaction] = []
+    /// The reader's choice per review row; nil leaves duplicates out.
+    @State private var reviewIncluded: [Bool?] = []
     @State private var showingReview = false
+    @State private var pdfPassword = ""
     @State private var importAccount = ""
     @State private var autoAddCash = true
     @State private var showImporter = false
@@ -54,18 +57,6 @@ struct TransactionsView: View {
 
     private func dupKey(_ tx: Transaction) -> String {
         "\(tx.symbol)|\(tx.date.prefix(10))|\(tx.type)|\(abs(tx.quantity))|\(tx.totalAmount)|\(tx.account)|\(tx.note ?? "")"
-    }
-
-    // Mirrors web app importMatchKey: SYMBOL|date|type[|qty] — symbol uppercased,
-    // qty absolute; dividend/tax omit qty to handle parser qty=0 cases.
-    private func importMatchKey(_ tx: Transaction) -> String {
-        let date = String(tx.date.prefix(10))
-        let sym = tx.symbol.uppercased()
-        let ty = tx.type.lowercased()
-        if ["dividend", "tax", "withholding tax"].contains(ty) {
-            return "\(sym)|\(date)|\(ty)"
-        }
-        return "\(sym)|\(date)|\(ty)|\(abs(tx.quantity))"
     }
 
     private func shouldHideQtyAndPrice(for tx: Transaction) -> Bool {
@@ -90,13 +81,14 @@ struct TransactionsView: View {
 
     // MARK: - Filter logic
 
-    private var existingTxKeys: Set<String> {
-        Set(viewModel.transactions.map { importMatchKey($0) })
+    /// Which review rows are already in the book.
+    private var reviewDuplicates: [Bool] {
+        ImportDuplicates.find(reviewTransactions, in: viewModel.importBook)
     }
 
-    private var reviewDuplicateCount: Int {
-        let keys = existingTxKeys
-        return reviewTransactions.filter { keys.contains(importMatchKey($0)) }.count
+    /// The rows Import saves: the reader's own choice, else all but duplicates.
+    private func includedRows(_ duplicates: [Bool]) -> [Transaction] {
+        reviewTransactions.indices.filter { reviewIncluded[$0] ?? !duplicates[$0] }.map { reviewTransactions[$0] }
     }
 
     private var duplicateKeys: Set<String> {
@@ -225,6 +217,17 @@ struct TransactionsView: View {
         .sheet(isPresented: $showingAdd) { TransactionEditView(existing: nil, onSave: handleSave, existingSymbols: existingSymbols).environmentObject(appState) }
         .sheet(item: $editing) { tx in TransactionEditView(existing: tx, onSave: handleSave, existingSymbols: existingSymbols).environmentObject(appState) }
         .sheet(isPresented: $showingReview) { reviewSheet }
+        .alert("Password needed", isPresented: lockedBinding, presenting: viewModel.lockedDocument) { locked in
+            SecureField("PDF password", text: $pdfPassword)
+            Button("Open") {
+                let password = pdfPassword
+                pdfPassword = ""
+                openImportFile(locked.url, password: password)
+            }
+            Button("Cancel", role: .cancel) { pdfPassword = "" }
+        } message: { locked in
+            Text("\(locked.message) Enter the password for \(locked.url.lastPathComponent). Investa uses it to open this file and doesn't save it.")
+        }
         .alert("Delete transaction?", isPresented: deleteBinding, presenting: pendingDelete) { tx in
             Button("Delete", role: .destructive) { Task { await viewModel.delete(tx); reload() } }
             Button("Cancel", role: .cancel) {}
@@ -247,6 +250,17 @@ struct TransactionsView: View {
         .sheet(isPresented: $showingAdd) { TransactionEditView(existing: nil, onSave: handleSave, existingSymbols: existingSymbols).environmentObject(appState) }
         .sheet(item: $editing) { tx in TransactionEditView(existing: tx, onSave: handleSave, existingSymbols: existingSymbols).environmentObject(appState) }
         .sheet(isPresented: $showingReview) { reviewSheet }
+        .alert("Password needed", isPresented: lockedBinding, presenting: viewModel.lockedDocument) { locked in
+            SecureField("PDF password", text: $pdfPassword)
+            Button("Open") {
+                let password = pdfPassword
+                pdfPassword = ""
+                openImportFile(locked.url, password: password)
+            }
+            Button("Cancel", role: .cancel) { pdfPassword = "" }
+        } message: { locked in
+            Text("\(locked.message) Enter the password for \(locked.url.lastPathComponent). Investa uses it to open this file and doesn't save it.")
+        }
         .alert("Delete transaction?", isPresented: deleteBinding, presenting: pendingDelete) { tx in
             Button("Delete", role: .destructive) { Task { await viewModel.delete(tx); reload() } }
             Button("Cancel", role: .cancel) {}
@@ -375,10 +389,20 @@ struct TransactionsView: View {
         "split", "stock split", "buy to cover"
     ]
 
-    private func openImportFile(_ url: URL) {
+    private var lockedBinding: Binding<Bool> {
+        Binding(get: { viewModel.lockedDocument != nil }, set: { if !$0 { viewModel.lockedDocument = nil } })
+    }
+
+    private func closeReview() {
+        showingReview = false
+        reviewTransactions = []
+        reviewIncluded = []
+    }
+
+    private func openImportFile(_ url: URL, password: String? = nil) {
         Task { @MainActor in
             let access = url.startAccessingSecurityScopedResource()
-            var parsed = await viewModel.parseDocument(url)
+            var parsed = await viewModel.parseDocument(url, password: password)
             if access { url.stopAccessingSecurityScopedResource() }
             parsed = parsed.map { tx in
                 var t = tx
@@ -392,18 +416,47 @@ struct TransactionsView: View {
                 }
                 return t
             }
-            if !parsed.isEmpty { reviewTransactions = parsed; showingReview = true }
+            guard !parsed.isEmpty else { return }
+            await viewModel.loadImportBook()
+            reviewTransactions = parsed
+            reviewIncluded = Array(repeating: nil, count: parsed.count)
+            showingReview = true
         }
     }
 
+    private func removeReviewRow(_ i: Int) {
+        reviewTransactions.remove(at: i)
+        reviewIncluded.remove(at: i)
+    }
+
+    /// The tick that decides whether a review row is imported.
+    private func includeButton(_ i: Int, _ tx: Transaction, _ isDuplicate: Bool) -> some View {
+        let isOn = reviewIncluded[i] ?? !isDuplicate
+        return Button { reviewIncluded[i] = !isOn } label: {
+            Image(systemName: isOn ? "checkmark.square.fill" : "square")
+                .foregroundStyle(isOn ? Color.brand : Color.secondary)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Import \(tx.type) \(tx.symbol)")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
     private var reviewSheet: some View {
-        VStack(spacing: 0) {
+        let duplicates = reviewDuplicates
+        let included = includedRows(duplicates)
+        let duplicateCount = duplicates.filter { $0 }.count
+        return VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Review Import (\(reviewTransactions.count))").appFont(.title2.bold())
-                    if reviewDuplicateCount > 0 {
-                        Label("\(reviewDuplicateCount) already in your table (highlighted)", systemImage: "exclamationmark.triangle.fill")
+                    if duplicateCount > 0 {
+                        Label("\(duplicateCount) already in your book (left out unless ticked)", systemImage: "exclamationmark.triangle.fill")
                             .appFont(.caption).foregroundStyle(.warn)
+                    }
+                    if viewModel.importBookUnread {
+                        Text("Couldn't check every account for records you already have.")
+                            .appFont(.caption).foregroundStyle(.warn)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer()
@@ -417,7 +470,7 @@ struct TransactionsView: View {
                 #if os(macOS)
                 // Column headers
                 HStack(spacing: 0) {
-                    Text("Date").frame(width: 90, alignment: .leading)
+                    Text("Date").frame(width: 90, alignment: .leading).padding(.leading, 26)
                     Text("Type").frame(width: 88, alignment: .leading)
                     Text("Symbol").frame(width: 82, alignment: .leading)
                     Text("Qty").frame(width: 58, alignment: .trailing)
@@ -434,7 +487,7 @@ struct TransactionsView: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(Array(reviewTransactions.enumerated()), id: \.offset) { i, tx in
-                            let isDuplicate = existingTxKeys.contains(importMatchKey(tx))
+                            let isDuplicate = duplicates[i]
                             // Normalize stored type to the exact allTypes tag so the
                             // Picker shows it selected (blank otherwise). Tolerates
                             // case + hyphen/space variants (e.g. "Spin-Off").
@@ -443,6 +496,7 @@ struct TransactionsView: View {
                             VStack(spacing: 6) {
                                 // Row 1: Symbol (editable) + duplicate badge | Total (editable)
                                 HStack {
+                                    includeButton(i, tx, isDuplicate)
                                     TextField("Symbol", text: Binding(
                                         get: { reviewTransactions[i].symbol },
                                         set: { reviewTransactions[i].symbol = $0.uppercased() }))
@@ -494,7 +548,7 @@ struct TransactionsView: View {
                                         get: { reviewTransactions[i].account },
                                         set: { reviewTransactions[i].account = $0 }))
                                         .textFieldStyle(.roundedBorder).frame(width: 130)
-                                    Button(role: .destructive) { reviewTransactions.remove(at: i) } label: { Image(systemName: "trash") }
+                                    Button(role: .destructive) { removeReviewRow(i) } label: { Image(systemName: "trash") }
                                         .buttonStyle(.borderless).foregroundStyle(.down)
                                 }
                             }
@@ -503,6 +557,7 @@ struct TransactionsView: View {
                             Divider()
                             #else
                             HStack(spacing: 0) {
+                                includeButton(i, tx, isDuplicate).frame(width: 26, alignment: .leading)
                                 // Date
                                 TextField("YYYY-MM-DD", text: Binding(
                                     get: { String(reviewTransactions[i].date.prefix(10)) },
@@ -551,7 +606,7 @@ struct TransactionsView: View {
                                     .textFieldStyle(.roundedBorder).frame(width: 108)
                                     .padding(.leading, 6)
                                 Spacer()
-                                Button(role: .destructive) { reviewTransactions.remove(at: i) } label: { Image(systemName: "trash") }
+                                Button(role: .destructive) { removeReviewRow(i) } label: { Image(systemName: "trash") }
                                     .buttonStyle(.borderless).foregroundStyle(.down)
                             }
                             .appFont(.callout).padding(.vertical, 6).padding(.horizontal, 16)
@@ -565,14 +620,14 @@ struct TransactionsView: View {
             Divider()
             HStack {
                 Spacer()
-                Button("Cancel") { showingReview = false; reviewTransactions = [] }
-                Button("Import \(reviewTransactions.count)") {
+                Button("Cancel") { closeReview() }
+                Button("Import \(included.count)") {
                     Task {
-                        let ok = await viewModel.addBatch(reviewTransactions, autoAddCash: autoAddCash)
-                        if ok { showingReview = false; reviewTransactions = []; reload() }
+                        let ok = await viewModel.addBatch(included, autoAddCash: autoAddCash)
+                        if ok { closeReview(); reload() }
                     }
                 }
-                .buttonStyle(.borderedProminent).disabled(reviewTransactions.isEmpty || viewModel.isImporting)
+                .buttonStyle(.borderedProminent).disabled(included.isEmpty || viewModel.isImporting)
             }
             .padding(16)
         }

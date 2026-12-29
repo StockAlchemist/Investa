@@ -14,6 +14,9 @@ final class TransactionsViewModel: ObservableObject {
     @Published var ibkrSyncStatus: SyncStatus?
     @Published var isLoading = false
     @Published var isImporting = false
+    @Published var lockedDocument: LockedDocument?
+    @Published private(set) var importBook: [Transaction] = []
+    @Published private(set) var importBookUnread = false
     @Published var errorMessage: String?
     @Published var statusMessage: String?
 
@@ -65,15 +68,39 @@ final class TransactionsViewModel: ObservableObject {
         let message: String?
     }
 
-    /// Parse a PDF/image document into draft transactions for review.
-    func parseDocument(_ fileURL: URL) async -> [Transaction] {
+    /// A PDF waiting for its password, and why it is asked for.
+    struct LockedDocument: Sendable {
+        let url: URL
+        let message: String
+    }
+
+    /// Every account's transactions, for spotting rows an import already has.
+    /// `transactions` holds only the accounts on screen.
+    func loadImportBook() async {
+        do {
+            importBook = try await api.get("/transactions")
+            importBookUnread = false
+        } catch {
+            importBook = transactions
+            importBookUnread = true
+        }
+    }
+
+    /// Parse a PDF/image document into draft transactions for review. A locked
+    /// PDF sets `lockedDocument`; its password is sent once and never kept.
+    func parseDocument(_ fileURL: URL, password: String? = nil) async -> [Transaction] {
         isImporting = true; errorMessage = nil; statusMessage = nil
         do {
-            let result: ParseResult = try await api.postMultipart("/transactions/parse_document", fileURL: fileURL)
+            let result: ParseResult = try await api.postMultipart("/transactions/parse_document", fileURL: fileURL,
+                                                                   fields: password.map { ["password": $0] } ?? [:])
             let txs = result.transactions ?? []
             isImporting = false
             if txs.isEmpty { statusMessage = result.message ?? "No transactions found in document." }
             return txs
+        } catch let APIError.http(status, detail) where status == 423 {
+            isImporting = false
+            lockedDocument = LockedDocument(url: fileURL, message: detail ?? "This PDF is password-protected.")
+            return []
         } catch let error as APIError {
             isImporting = false
             errorMessage = error.errorDescription; return []

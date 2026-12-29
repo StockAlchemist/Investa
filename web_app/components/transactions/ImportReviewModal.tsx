@@ -2,14 +2,14 @@ import React, { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText, AlertCircle, CheckCircle, Trash2 } from 'lucide-react';
 import { Transaction, addTransactionsBatch, fetchTransactions } from '../../lib/api';
-import { importMatchKey } from './transactionsUtils';
+import { ReviewTransaction, findDuplicates, withoutChoice } from './importDuplicates';
 import { cn } from '../../lib/utils';
 
 interface ImportReviewModalProps {
     isReviewing: boolean;
     setIsReviewing: (rev: boolean) => void;
-    reviewTransactions: Transaction[];
-    setReviewTransactions: React.Dispatch<React.SetStateAction<Transaction[]>>;
+    reviewTransactions: ReviewTransaction[];
+    setReviewTransactions: React.Dispatch<React.SetStateAction<ReviewTransaction[]>>;
     importAccount: string;
     setImportAccount?: (acc: string) => void;
     autoAddCash?: boolean;
@@ -36,24 +36,20 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
     const [isImporting, setIsImporting] = useState(false);
 
     // Fetch all transactions for cross-account duplicate checking
-    const { data: allTransactions = [] } = useQuery<Transaction[]>({
+    const { data: allTransactions, isPending: isCheckingBook, isError: bookUnread } = useQuery<Transaction[]>({
         queryKey: ['transactions', 'all-for-dup-check'],
         queryFn: () => fetchTransactions(),
         enabled: isReviewing,
         staleTime: 5 * 60 * 1000,
     });
 
-    const existingTxKeys = useMemo(() => {
-        const keys = new Set<string>();
-        for (const tx of transactions) keys.add(importMatchKey(tx));
-        for (const tx of allTransactions) keys.add(importMatchKey(tx));
-        return keys;
-    }, [transactions, allTransactions]);
-
-    const reviewDuplicateCount = useMemo(
-        () => reviewTransactions.reduce((n, tx) => existingTxKeys.has(importMatchKey(tx)) ? n + 1 : n, 0),
-        [reviewTransactions, existingTxKeys],
+    const duplicates = useMemo(
+        () => findDuplicates(reviewTransactions, allTransactions ?? transactions),
+        [reviewTransactions, allTransactions, transactions],
     );
+    const duplicateCount = duplicates.filter(Boolean).length;
+    const isIncluded = (idx: number) => reviewTransactions[idx].include ?? !duplicates[idx];
+    const included = reviewTransactions.filter((_, idx) => isIncluded(idx));
 
     const accountList = useMemo(() => {
         const set = new Set<string>(availableAccounts);
@@ -69,7 +65,7 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
 
     if (!isReviewing || reviewTransactions.length === 0) return null;
 
-    const handleUpdateReviewTransaction = (index: number, updated: Transaction) => {
+    const handleUpdateReviewTransaction = (index: number, updated: ReviewTransaction) => {
         setReviewTransactions(prev => prev.map((tx, i) => i === index ? updated : tx));
     };
 
@@ -91,12 +87,13 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
     };
 
     const handleReviewConfirm = async () => {
-        if (reviewTransactions.length === 0) return;
+        if (included.length === 0) return;
 
         setIsImporting(true);
         try {
             const shouldAutoAddCash = isSelectedAccountManual && autoAddCash;
-            const result = await addTransactionsBatch(reviewTransactions, shouldAutoAddCash);
+            const result = await addTransactionsBatch(
+                included.map(withoutChoice), shouldAutoAddCash);
             alert(`Successfully imported ${result.count} transactions!`);
 
             setReviewTransactions([]);
@@ -135,12 +132,17 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
                             Review Extracted Transactions ({reviewTransactions.length})
                         </h3>
                         <p className="text-[11px] text-muted-foreground uppercase font-semibold tracking-[0.06em]">
-                            AI identified these from your document. Please verify before saving.
+                            Read from your document. Please check them before saving.
                         </p>
-                        {reviewDuplicateCount > 0 && (
+                        {bookUnread && (
+                            <p className="text-[11px] text-warn font-semibold mt-0.5">
+                                Couldn&apos;t check every account for records you already have.
+                            </p>
+                        )}
+                        {duplicateCount > 0 && (
                             <p className="text-[11px] text-amber-600 dark:text-amber-400 uppercase font-semibold flex items-center gap-1 mt-0.5 tracking-[0.06em]">
                                 <AlertCircle className="h-3 w-3" />
-                                {reviewDuplicateCount} already in your table (highlighted)
+                                {duplicateCount} already in your book (left out unless ticked)
                             </p>
                         )}
                     </div>
@@ -179,11 +181,11 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
                     <div className="flex gap-2">
                         <button
                             onClick={handleReviewConfirm}
-                            disabled={isImporting}
+                            disabled={isImporting || isCheckingBook || included.length === 0}
                             className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-black uppercase tracking-wider hover:bg-indigo-700 transition-all shadow-lg hover:shadow-indigo-500/40 disabled:opacity-50 flex items-center gap-2 border-none cursor-pointer"
                         >
                             <CheckCircle className="h-4 w-4" />
-                            Confirm & Import All
+                            {isCheckingBook ? 'Checking for duplicates…' : `Import ${included.length}`}
                         </button>
                         <button
                             onClick={() => { setReviewTransactions([]); setIsReviewing(false); }}
@@ -199,6 +201,7 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
                 <table className="min-w-full">
                     <thead className="bg-indigo-500/5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-400 uppercase tracking-tighter">
                         <tr>
+                            <th className="px-4 py-2 text-left">Import</th>
                             <th className="px-4 py-2 text-left">Date</th>
                             <th className="px-4 py-2 text-left">Type</th>
                             <th className="px-4 py-2 text-left">Symbol</th>
@@ -211,7 +214,7 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
                     </thead>
                     <tbody className="text-sm divide-y divide-indigo-500/5">
                         {reviewTransactions.map((tx, idx) => {
-                            const isDuplicate = existingTxKeys.has(importMatchKey(tx));
+                            const isDuplicate = duplicates[idx];
                             return (
                                 <tr
                                     key={`review-${idx}`}
@@ -221,8 +224,17 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
                                             ? 'bg-amber-500/10 hover:bg-amber-500/20'
                                             : 'hover:bg-indigo-500/5',
                                     )}
-                                    title={isDuplicate ? 'This transaction already exists in your table' : undefined}
+                                    title={isDuplicate ? 'This transaction is already in your book' : undefined}
                                 >
+                                    <td className="px-4 py-3">
+                                        <input
+                                            type="checkbox"
+                                            aria-label={`Import ${tx.Type} ${tx.Symbol}`}
+                                            checked={isIncluded(idx)}
+                                            onChange={(e) => handleUpdateReviewTransaction(idx, { ...tx, include: e.target.checked })}
+                                            className="rounded text-primary focus:ring-primary"
+                                        />
+                                    </td>
                                     <td className="px-4 py-3">
                                         <input
                                             type="text"

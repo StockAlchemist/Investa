@@ -391,9 +391,15 @@ export async function addTransaction(transaction: Transaction): Promise<StatusRe
 
 // Stays on authFetch: multipart upload — openapi-fetch would need a custom
 // bodySerializer for FormData, which buys nothing here.
-export async function parseDocument(file: File): Promise<{ status: string, transactions: Transaction[], count: number, message: string }> {
+/** The PDF needs a password, or the one sent did not open it. */
+export class DocumentLockedError extends Error { }
+/** The document was recognised but can't be imported; the message says why. */
+export class UnsupportedDocumentError extends Error { }
+
+export async function parseDocument(file: File, password?: string): Promise<{ status: string, transactions: Transaction[], count: number, message: string }> {
     const formData = new FormData();
     formData.append("file", file);
+    if (password) formData.append("password", password);
 
     const url = `${API_BASE_URL}/transactions/parse_document`;
 
@@ -402,6 +408,11 @@ export async function parseDocument(file: File): Promise<{ status: string, trans
         body: formData,
     });
 
+    if (response.status === 423 || response.status === 415) {
+        const { detail } = await response.json().catch(() => ({ detail: '' }));
+        if (response.status === 423) throw new DocumentLockedError(detail || 'This PDF is password-protected.');
+        throw new UnsupportedDocumentError(detail || "Investa can't import this document.");
+    }
     if (!response.ok) {
         throw new Error(`Failed to parse document: ${response.statusText}`);
     }

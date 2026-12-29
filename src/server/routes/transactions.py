@@ -32,7 +32,11 @@ from server.dependencies import (
     get_transaction_data,
     get_user_db_connection,
 )
-from server.pdf_parser import extract_transactions_from_file
+from server.pdf_parser import (
+    PdfLockedError,
+    UnsupportedDocumentError,
+    extract_transactions_from_file,
+)
 from server.route_utils import clean_nans
 from server.transaction_writes import atomic_submission
 
@@ -265,11 +269,14 @@ def parse_document(
     file: UploadFile = File(...),
     cash_mode: Optional[str] = fastapi.Form(None),
     account_override: Optional[str] = fastapi.Form(None),
+    password: Optional[str] = fastapi.Form(None),
     current_user: User = Depends(get_current_user),
 ):
     """
     Parses a brokerage statement (PDF or Image) and returns extracted transactions.
-    Supports IBKR trade confirmations (deterministic) and general statements (AI fallback).
+    Supports IBKR, Webull and Dime! documents (deterministic) and general statements (AI fallback).
+    A locked PDF answers 423 until it is sent again with its password, which is
+    used for that one request and never kept.
     """
     try:
         # Save the upload where the parser can open it. The name is ours, not
@@ -303,7 +310,12 @@ def parse_document(
                 user_id=current_user.id,
                 cash_mode=cash_mode,
                 account_override=account_override,
+                password=password,
             )
+        except PdfLockedError as e:
+            raise HTTPException(status_code=423, detail=str(e))
+        except UnsupportedDocumentError as e:
+            raise HTTPException(status_code=415, detail=str(e))
         finally:
             # Always clean up temp file, including after a failed copy.
             if os.path.exists(temp_file_path):

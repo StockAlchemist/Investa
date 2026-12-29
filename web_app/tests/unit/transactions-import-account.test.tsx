@@ -121,7 +121,7 @@ describe('Transactions Import Account Selection', () => {
         expect(screen.queryByText('Auto-add cash')).not.toBeInTheDocument();
 
         // Click confirm
-        const confirmBtn = screen.getByRole('button', { name: /Confirm & Import All/i });
+        const confirmBtn = await screen.findByRole('button', { name: 'Import 1' });
         fireEvent.click(confirmBtn);
 
         await waitFor(() => {

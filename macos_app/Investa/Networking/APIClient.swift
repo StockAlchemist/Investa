@@ -42,7 +42,8 @@ final class APIClient: Sendable {
     }
 
     /// POST a `multipart/form-data` upload of a single file (used by document parsing).
-    func postMultipart<T: Decodable>(_ path: String, fileURL: URL, fieldName: String = "file") async throws -> T {
+    func postMultipart<T: Decodable>(_ path: String, fileURL: URL, fieldName: String = "file",
+                                     fields: [String: String] = [:]) async throws -> T {
         var request = try makeRequest(path: path, method: "POST", query: [])
         let boundary = "Boundary-\(UUID().uuidString)"
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
@@ -51,6 +52,10 @@ final class APIClient: Sendable {
         do { fileData = try Data(contentsOf: fileURL) } catch { throw APIError.transport(underlying: error) }
         var body = Data()
         func append(_ s: String) { body.append(s.data(using: .utf8)!) }
+        for (name, value) in fields {
+            append("--\(boundary)\r\n")
+            append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n")
+        }
         append("--\(boundary)\r\n")
         append("Content-Disposition: form-data; name=\"\(fieldName)\"; filename=\"\(fileURL.lastPathComponent)\"\r\n")
         append("Content-Type: application/octet-stream\r\n\r\n")

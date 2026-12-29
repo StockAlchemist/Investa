@@ -1,5 +1,8 @@
+import io
 import re
 import pdfplumber
+import pypdfium2 as pdfium
+import pypdfium2.raw as pdfium_c
 import logging
 import os
 import mimetypes
@@ -1276,6 +1279,105 @@ def parse_webull_pdf(
     return transactions
 
 
+class UnsupportedDocumentError(Exception):
+    """A recognised document that must not be guessed at; the message says why."""
+
+
+_DIME_TYPES = {"BUY": "Buy", "SEL": "Sell"}
+_DIME_NUM = r"([\d,]+\.\d+)"
+# Order ID, settlement date, side, security, unit, unit price, currency, gross,
+# fee including VAT, withholding tax, total. The line beneath repeats the four
+# amounts in baht.
+_DIME_ROW_START = re.compile(r"^\d+ \d{2}/\d{2}/\d{4} [A-Z]{3}\b", re.M)
+_DIME_ROW = re.compile(
+    r"^(\d+) \d{2}/\d{2}/\d{4} ([A-Z]{3}) (\S+) "
+    + rf"{_DIME_NUM} {_DIME_NUM} ([A-Z]{{3}}) "
+    + " ".join([_DIME_NUM] * 4)
+    + rf"\n\[[A-Z]{{4}}\] {_DIME_NUM} ",
+    re.M,
+)
+
+
+def _dime_kind(text: str) -> Optional[str]:
+    """Which offshore Dime! document this is, if it is one."""
+    if "Offshore" not in text and "DIMEOS" not in text:
+        return None
+    if "Confirmation Note" in text and "DIMEOS" in text:
+        return "confirmation"
+    if re.search(r"Offshore (Securities )?Account Monthly Statement", text):
+        return "statement"
+    return None
+
+
+def parse_dime_confirmation(
+    text: str, user_id: int, account_override: Optional[str] = None
+) -> List[Dict[str, Any]]:
+    """Trades from a Dime! offshore confirmation note's text.
+
+    Everything is read or the document is refused: a row this does not
+    understand must never disappear from the review unnoticed.
+    """
+    m = re.search(r"(\d{2}/\d{2}/\d{4}) \d{2}/\d{2}/\d{4}\s*\n\s*Effective Date", text)
+    rows = list(_DIME_ROW.finditer(text))
+    if not m or not rows or len(rows) != len(_DIME_ROW_START.findall(text)):
+        raise UnsupportedDocumentError(
+            "Investa couldn't read every trade in this Dime! confirmation, "
+            "so nothing was imported from it."
+        )
+    # The trade date. The date in the row is the settlement date.
+    trade_date = datetime.strptime(m.group(1), "%d/%m/%Y").strftime("%Y-%m-%d")
+
+    transactions = []
+    baht = {"Buy": 0.0, "Sell": 0.0}
+    for row in rows:
+        order_id, code, symbol, unit, price, currency = row.groups()[:6]
+        qty, unit_price, gross, fee, tax, total, gross_thb = (
+            float(v.replace(",", "")) for v in (unit, price, *row.groups()[6:])
+        )
+        if code not in _DIME_TYPES or tax:
+            raise UnsupportedDocumentError(
+                f"This Dime! confirmation has a {code} entry for {symbol} that "
+                "Investa can't import yet. Please add it by hand."
+            )
+        # The printed price is rounded to the cent, so only a gross mismatch
+        # means something, such as an option's contract multiplier.
+        if abs(qty * unit_price - gross) > max(0.02 * gross, 0.01 * qty + 0.01):
+            raise UnsupportedDocumentError(
+                f"The {symbol} trade in this Dime! confirmation doesn't add up, "
+                "so nothing was imported from it."
+            )
+        tx_type = _DIME_TYPES[code]
+        baht[tx_type] += gross_thb
+        note = f"Dime! order {order_id}"
+        if tx_type == "Sell":
+            note += "; SEC/TAF fees are not on the confirmation"
+        transactions.append(
+            {
+                "Date": trade_date,
+                "Type": tx_type,
+                "Symbol": symbol,
+                "Quantity": qty,
+                "Price/Share": unit_price,
+                "Total Amount": total,
+                "Commission": fee,
+                "Account": account_override or "Dime!",
+                "Local Currency": currency,
+                "Note": note,
+                "user_id": user_id,
+            }
+        )
+
+    # Page 2 totals each side in baht: a check that no trade was missed.
+    for tx_type, word in (("Buy", "ซื้อ"), ("Sell", "ขาย")):
+        m = re.search(rf"{word}\s*\(THB\)\s*{_DIME_NUM}", text)
+        if m and abs(float(m.group(1).replace(",", "")) - baht[tx_type]) > 0.05:
+            raise UnsupportedDocumentError(
+                "The trades read from this Dime! confirmation don't match its "
+                "totals, so nothing was imported from it."
+            )
+    return transactions
+
+
 def parse_tdameritrade_pdf(
     file_path: str, user_id: int, cash_mode: str, account_override: str
 ) -> List[Dict[str, Any]]:
@@ -1290,11 +1392,45 @@ def parse_etrade_pdf(
     return []
 
 
+class PdfLockedError(Exception):
+    """The PDF needs a password, or the one given does not open it."""
+
+
+def unlock_pdf(file_path: str, password: Optional[str] = None) -> None:
+    """Rewrite an encrypted PDF in place without its encryption.
+
+    Done once, up front, so every parser below can open the file as usual.
+    Raises PdfLockedError when a password is needed and `password` does not
+    open the file. The password is neither stored nor logged. A file that is
+    not encrypted, or not a readable PDF, is left alone.
+    """
+    try:
+        pdf = pdfium.PdfDocument(file_path, password=password or None)
+    except pdfium.PdfiumError as e:
+        if "password" in str(e).lower():
+            raise PdfLockedError(
+                "That password did not open the PDF."
+                if password
+                else "This PDF is password-protected."
+            ) from None
+        return
+    try:
+        if pdfium_c.FPDF_GetSecurityHandlerRevision(pdf) < 0:
+            return
+        unlocked = io.BytesIO()
+        pdf.save(unlocked, flags=pdfium_c.FPDF_REMOVE_SECURITY)
+    finally:
+        pdf.close()
+    with open(file_path, "wb") as f:
+        f.write(unlocked.getvalue())
+
+
 def extract_transactions_from_file(
     file_path: str,
     user_id: int,
     cash_mode: Optional[str] = None,
     account_override: Optional[str] = None,
+    password: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     ext = os.path.splitext(file_path)[1].lower()
     mime_type, _ = mimetypes.guess_type(file_path)
@@ -1308,12 +1444,22 @@ def extract_transactions_from_file(
             mime_type = "application/octet-stream"
 
     if mime_type == "application/pdf":
+        unlock_pdf(file_path, password)
         try:
             # Check if it's IBKR
             with pdfplumber.open(file_path) as pdf:
                 text = ""
                 for i in range(min(3, len(pdf.pages))):
-                    text += pdf.pages[i].extract_text() or ""
+                    text += (pdf.pages[i].extract_text() or "") + "\n"
+
+            dime = _dime_kind(text)
+            if dime == "confirmation":
+                return parse_dime_confirmation(text, user_id, account_override)
+            if dime == "statement":
+                raise UnsupportedDocumentError(
+                    "Dime!'s monthly statement doesn't list any transactions. "
+                    "Import its trade confirmations (Confirmation Note) instead."
+                )
 
             if "INTERACTIVE BROKERS" in text.upper() or "IBKR" in text.upper():
                 res = parse_ibkr_pdf(file_path, user_id, cash_mode, account_override)
@@ -1334,6 +1480,8 @@ def extract_transactions_from_file(
                 if res:
                     return res
 
+        except UnsupportedDocumentError:
+            raise
         except Exception as e:
             logging.warning(f"Deterministic parse failed: {e}")
 
