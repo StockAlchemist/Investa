@@ -497,7 +497,9 @@ export interface paths {
         /**
          * Parse Document
          * @description Parses a brokerage statement (PDF or Image) and returns extracted transactions.
-         *     Supports IBKR trade confirmations (deterministic) and general statements (AI fallback).
+         *     Supports IBKR, Webull and Dime! documents (deterministic) and general statements (AI fallback).
+         *     A locked PDF answers 423 until it is sent again with its password, which is
+         *     used for that one request and never kept.
          */
         post: operations["parse_document_api_transactions_parse_document_post"];
         delete?: never;
@@ -2155,7 +2157,9 @@ export interface paths {
         /**
          * Parse Document
          * @description Parses a brokerage statement (PDF or Image) and returns extracted transactions.
-         *     Supports IBKR trade confirmations (deterministic) and general statements (AI fallback).
+         *     Supports IBKR, Webull and Dime! documents (deterministic) and general statements (AI fallback).
+         *     A locked PDF answers 423 until it is sent again with its password, which is
+         *     used for that one request and never kept.
          */
         post: operations["parse_document_transactions_parse_document_post"];
         delete?: never;
@@ -3397,6 +3401,8 @@ export interface components {
             cash_mode?: string | null;
             /** Account Override */
             account_override?: string | null;
+            /** Password */
+            password?: string | null;
         };
         /** Body_parse_document_transactions_parse_document_post */
         Body_parse_document_transactions_parse_document_post: {
@@ -3406,6 +3412,8 @@ export interface components {
             cash_mode?: string | null;
             /** Account Override */
             account_override?: string | null;
+            /** Password */
+            password?: string | null;
         };
         /** ChatMessage */
         ChatMessage: {

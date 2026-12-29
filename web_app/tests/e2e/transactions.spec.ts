@@ -111,4 +111,39 @@ test.describe('Transactions Journey', () => {
         // Clear filter
         await searchInput.fill('');
     });
+
+    test('opens a locked PDF and imports only what is not recorded yet', async ({ page }) => {
+        const row = { Commission: 0, Account: 'Taxable', 'Local Currency': 'USD', Type: 'Buy', Date: '2026-01-15' };
+        await page.route('**/api/transactions/parse_document', async (route) => {
+            const locked = !(route.request().postData() ?? '').includes('name="password"');
+            await route.fulfill(locked
+                ? { status: 423, json: { detail: 'This PDF is password-protected.' } }
+                : {
+                    json: {
+                        status: 'success', message: '', count: 2, transactions: [
+                            { ...row, Symbol: 'AAPL', Quantity: 150, 'Price/Share': 180, 'Total Amount': 27000 },
+                            { ...row, Symbol: 'NVDA', Quantity: 10, 'Price/Share': 120, 'Total Amount': 1200 },
+                        ],
+                    },
+                });
+        });
+        let imported: { transactions: { Symbol: string }[] } | undefined;
+        await page.route('**/api/transactions/batch', async (route) => {
+            imported = route.request().postDataJSON();
+            await route.fulfill({ json: { status: 'success', count: 1 } });
+        });
+        page.on('dialog', dialog => dialog.accept());
+
+        await page.goto('/');
+        await page.getByRole('button', { name: 'Transactions' }).click();
+        await page.locator('input[type="file"]').setInputFiles({
+            name: 'confirmation.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4'),
+        });
+        await page.getByLabel('PDF password').fill('made-up');
+        await page.getByRole('button', { name: 'Open', exact: true }).click();
+
+        await page.getByRole('button', { name: 'Import 1' }).click();
+        await expect.poll(() => imported?.transactions.map(tx => tx.Symbol)).toEqual(['NVDA']);
+        await expect(page.getByRole('button', { name: /^Import \d/ })).toHaveCount(0);
+    });
 });

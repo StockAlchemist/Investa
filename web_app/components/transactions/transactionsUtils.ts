@@ -7,18 +7,6 @@ export function dupKey(tx: Transaction): string {
     return `${tx.Symbol}|${(tx.Date || '').split('T')[0].split(' ')[0]}|${tx.Type}|${Math.abs(tx.Quantity || 0)}|${tx['Total Amount'] ?? ''}|${tx.Account}|${tx.Note ?? ''}`;
 }
 
-// Looser key used to flag import-review rows that already exist in the table.
-export function importMatchKey(tx: Transaction): string {
-    const date = (tx.Date || '').split('T')[0].split(' ')[0];
-    const sym = (tx.Symbol || '').toUpperCase();
-    const type = String(tx.Type || '').toLowerCase();
-    if (type === 'dividend' || type === 'tax' || type === 'withholding tax') {
-        return `${sym}|${date}|${type}`;
-    }
-    const qty = Math.abs(Number(tx.Quantity) || 0);
-    return `${sym}|${date}|${type}|${qty}`;
-}
-
 export function formatTransactionType(type: string): string {
     return type.replace(/\w\S*/g, (txt) => txt.charAt(0).toUpperCase() + txt.substr(1).toLowerCase());
 }

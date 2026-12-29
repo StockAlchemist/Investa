@@ -4,7 +4,7 @@ import React, { useRef, useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { Transaction, deleteTransaction, addTransaction, updateTransaction, parseDocument, fetchSettings, syncIbkr } from '../lib/api';
+import { Transaction, deleteTransaction, addTransaction, updateTransaction, parseDocument, DocumentLockedError, UnsupportedDocumentError, fetchSettings, syncIbkr } from '../lib/api';
 import { TransactionsTableProps } from './transactions/types';
 import { useTransactionsFilter } from './transactions/hooks/useTransactionsFilter';
 import { TransactionsToolbar } from './transactions/TransactionsToolbar';
@@ -13,6 +13,8 @@ import { TransactionsMobileCards } from './transactions/TransactionsMobileCards'
 import { TransactionsPagination } from './transactions/TransactionsPagination';
 import { PendingIbkrBanner } from './transactions/PendingIbkrBanner';
 import { ImportReviewModal } from './transactions/ImportReviewModal';
+import { PdfPasswordDialog } from './transactions/PdfPasswordDialog';
+import { ReviewTransaction } from './transactions/importDuplicates';
 import TxKpiStrip from './transactions/TxKpiStrip';
 import TransactionModal from './TransactionModal';
 import TableSkeleton from './skeletons/TableSkeleton';
@@ -36,7 +38,9 @@ export default function TransactionsTable({ transactions = [], currency = 'USD',
 
     // Import review state
     const [isReviewing, setIsReviewing] = useState(false);
-    const [reviewTransactions, setReviewTransactions] = useState<Transaction[]>([]);
+    const [reviewTransactions, setReviewTransactions] = useState<ReviewTransaction[]>([]);
+    const [lockedFile, setLockedFile] = useState<{ file: File; message: string } | null>(null);
+    const [isParsing, setIsParsing] = useState(false);
     const [importAccount, setImportAccount] = useState('');
     const [autoAddCash, setAutoAddCash] = useState(true);
 
@@ -194,10 +198,14 @@ export default function TransactionsTable({ transactions = [], currency = 'USD',
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
-        if (!file) return;
+        if (file) await readDocument(file);
+    };
 
+    const readDocument = async (file: File, password?: string) => {
+        setIsParsing(true);
         try {
-            const result = await parseDocument(file);
+            const result = await parseDocument(file, password);
+            setLockedFile(null);
             if (result.transactions && result.transactions.length > 0) {
                 const outflowTypes = new Set(['buy', 'withdrawal', 'fees', 'fee', 'tax', 'withholding tax', 'split', 'stock split', 'buy to cover']);
                 const enrichedTransactions = result.transactions.map(tx => {
@@ -216,9 +224,19 @@ export default function TransactionsTable({ transactions = [], currency = 'USD',
                 alert(result.message || "No transactions found in document.");
             }
         } catch (error) {
+            if (error instanceof DocumentLockedError) {
+                setLockedFile({ file, message: error.message });
+                return;
+            }
+            setLockedFile(null);
+            if (error instanceof UnsupportedDocumentError) {
+                alert(error.message);
+                return;
+            }
             console.error("Failed to parse document:", error);
             alert("Failed to parse document. Check console for details.");
         } finally {
+            setIsParsing(false);
             if (fileInputRef.current) {
                 fileInputRef.current.value = '';
             }
@@ -267,6 +285,16 @@ export default function TransactionsTable({ transactions = [], currency = 'USD',
 
             {/* IBKR Pending sync banner */}
             <PendingIbkrBanner currency={currency} availableAccounts={[...uniqueAccounts, ...Object.keys(settings?.account_currency_map ?? {})]} />
+
+            {lockedFile && (
+                <PdfPasswordDialog
+                    fileName={lockedFile.file.name}
+                    message={lockedFile.message}
+                    isOpening={isParsing}
+                    onSubmit={password => readDocument(lockedFile.file, password)}
+                    onCancel={() => setLockedFile(null)}
+                />
+            )}
 
             {/* Document parser AI review section */}
             <ImportReviewModal
