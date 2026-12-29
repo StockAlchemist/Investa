@@ -23,37 +23,37 @@ interface ChartItem {
 
 const ALL_RATIO_CHARTS: ChartItem[] = [
     // 1. Valuation
-    { group: 'Valuation', dataKey: 'P/E Ratio', title: 'Price to Earnings (P/E)', color: '#1F9D6C' },
-    { group: 'Valuation', dataKey: 'P/S Ratio', title: 'Price to Sales (P/S)', color: '#259A91' },
-    { group: 'Valuation', dataKey: 'P/B Ratio', title: 'Price to Book (P/B)', color: '#9A5DB8' },
-    { group: 'Valuation', dataKey: 'EV/EBITDA', title: 'EV / EBITDA', color: '#C8921E' },
-    { group: 'Valuation', dataKey: 'EV/Sales', title: 'EV / Sales', color: '#C2588A' },
-    { group: 'Valuation', dataKey: 'P/FCF Ratio', title: 'Price to Free Cash Flow (P/FCF)', color: '#259A91' },
-    { group: 'Valuation', dataKey: 'Dividend Yield (%)', title: 'Dividend Yield', color: '#1F9D6C', suffix: '%' },
+    { group: 'Valuation', dataKey: 'P/E Ratio', title: 'Price to Earnings (P/E)', color: 'var(--chart-gain)' },
+    { group: 'Valuation', dataKey: 'P/S Ratio', title: 'Price to Sales (P/S)', color: 'var(--chart-teal)' },
+    { group: 'Valuation', dataKey: 'P/B Ratio', title: 'Price to Book (P/B)', color: 'var(--chart-plum)' },
+    { group: 'Valuation', dataKey: 'EV/EBITDA', title: 'EV / EBITDA', color: 'var(--chart-ochre)' },
+    { group: 'Valuation', dataKey: 'EV/Sales', title: 'EV / Sales', color: 'var(--chart-pink)' },
+    { group: 'Valuation', dataKey: 'P/FCF Ratio', title: 'Price to Free Cash Flow (P/FCF)', color: 'var(--chart-teal)' },
+    { group: 'Valuation', dataKey: 'Dividend Yield (%)', title: 'Dividend Yield', color: 'var(--chart-gain)', suffix: '%' },
 
     // 2. Profitability
-    { group: 'Profitability', dataKey: 'Return on Invested Capital (ROIC) (%)', title: 'Return on Invested Capital (ROIC)', color: '#C2588A', suffix: '%' },
-    { group: 'Profitability', dataKey: 'Return on Equity (ROE) (%)', title: 'Return on Equity (ROE)', color: '#1F9D6C', suffix: '%' },
-    { group: 'Profitability', dataKey: 'Return on Assets (ROA) (%)', title: 'Return on Assets (ROA)', color: '#259A91', suffix: '%' },
-    { group: 'Profitability', dataKey: 'Gross Profit Margin (%)', title: 'Gross Margin', color: '#9A5DB8', suffix: '%' },
-    { group: 'Profitability', dataKey: 'Net Profit Margin (%)', title: 'Net Margin', color: '#C8921E', suffix: '%' },
-    { group: 'Profitability', dataKey: 'Free Cash Flow Margin (%)', title: 'Free Cash Flow Margin', color: '#259A91', suffix: '%' },
+    { group: 'Profitability', dataKey: 'Return on Invested Capital (ROIC) (%)', title: 'Return on Invested Capital (ROIC)', color: 'var(--chart-pink)', suffix: '%' },
+    { group: 'Profitability', dataKey: 'Return on Equity (ROE) (%)', title: 'Return on Equity (ROE)', color: 'var(--chart-gain)', suffix: '%' },
+    { group: 'Profitability', dataKey: 'Return on Assets (ROA) (%)', title: 'Return on Assets (ROA)', color: 'var(--chart-teal)', suffix: '%' },
+    { group: 'Profitability', dataKey: 'Gross Profit Margin (%)', title: 'Gross Margin', color: 'var(--chart-plum)', suffix: '%' },
+    { group: 'Profitability', dataKey: 'Net Profit Margin (%)', title: 'Net Margin', color: 'var(--chart-ochre)', suffix: '%' },
+    { group: 'Profitability', dataKey: 'Free Cash Flow Margin (%)', title: 'Free Cash Flow Margin', color: 'var(--chart-teal)', suffix: '%' },
 
     // 3. Balance Sheet & Solvency
-    { group: 'Balance Sheet', dataKey: 'Current Ratio', title: 'Current Ratio', color: '#1F9D6C' },
-    { group: 'Balance Sheet', dataKey: 'Quick Ratio', title: 'Quick Ratio', color: '#259A91' },
-    { group: 'Balance Sheet', dataKey: 'Debt-to-Equity Ratio', title: 'Debt to Equity', color: '#C8921E' },
-    { group: 'Balance Sheet', dataKey: 'Long-Term Debt to Equity', title: 'LT Debt to Equity', color: '#9A5DB8' },
-    { group: 'Balance Sheet', dataKey: 'Interest Coverage Ratio', title: 'Interest Coverage Ratio', color: '#C2588A' },
-    { group: 'Balance Sheet', dataKey: 'Asset Turnover', title: 'Asset Turnover', color: '#259A91' },
-    { group: 'Balance Sheet', dataKey: 'Diluted Shares Outstanding', title: 'Diluted Shares Outstanding', color: '#6A6C74', compact: true },
+    { group: 'Balance Sheet', dataKey: 'Current Ratio', title: 'Current Ratio', color: 'var(--chart-gain)' },
+    { group: 'Balance Sheet', dataKey: 'Quick Ratio', title: 'Quick Ratio', color: 'var(--chart-teal)' },
+    { group: 'Balance Sheet', dataKey: 'Debt-to-Equity Ratio', title: 'Debt to Equity', color: 'var(--chart-ochre)' },
+    { group: 'Balance Sheet', dataKey: 'Long-Term Debt to Equity', title: 'LT Debt to Equity', color: 'var(--chart-plum)' },
+    { group: 'Balance Sheet', dataKey: 'Interest Coverage Ratio', title: 'Interest Coverage Ratio', color: 'var(--chart-pink)' },
+    { group: 'Balance Sheet', dataKey: 'Asset Turnover', title: 'Asset Turnover', color: 'var(--chart-teal)' },
+    { group: 'Balance Sheet', dataKey: 'Diluted Shares Outstanding', title: 'Diluted Shares Outstanding', color: 'var(--chart-slate)', compact: true },
 
     // 4. Earnings & Sales
-    { group: 'Earnings & Sales', dataKey: 'Diluted EPS', title: 'Diluted EPS ($)', color: '#1F9D6C' },
-    { group: 'Earnings & Sales', dataKey: 'Total Revenue', title: 'Total Revenue (Sales)', color: '#259A91', compact: true },
-    { group: 'Earnings & Sales', dataKey: 'Revenue Growth YoY (%)', title: 'Revenue Growth YoY', color: '#9A5DB8', suffix: '%' },
-    { group: 'Earnings & Sales', dataKey: 'EPS Growth YoY (%)', title: 'EPS Growth YoY', color: '#C2588A', suffix: '%' },
-    { group: 'Earnings & Sales', dataKey: 'Operating Margin (%)', title: 'Operating Margin', color: '#C8921E', suffix: '%' },
+    { group: 'Earnings & Sales', dataKey: 'Diluted EPS', title: 'Diluted EPS ($)', color: 'var(--chart-gain)' },
+    { group: 'Earnings & Sales', dataKey: 'Total Revenue', title: 'Total Revenue (Sales)', color: 'var(--chart-teal)', compact: true },
+    { group: 'Earnings & Sales', dataKey: 'Revenue Growth YoY (%)', title: 'Revenue Growth YoY', color: 'var(--chart-plum)', suffix: '%' },
+    { group: 'Earnings & Sales', dataKey: 'EPS Growth YoY (%)', title: 'EPS Growth YoY', color: 'var(--chart-pink)', suffix: '%' },
+    { group: 'Earnings & Sales', dataKey: 'Operating Margin (%)', title: 'Operating Margin', color: 'var(--chart-ochre)', suffix: '%' },
 ];
 
 export const RatiosTab: React.FC<RatiosTabProps> = ({ symbol, isOpen }) => {

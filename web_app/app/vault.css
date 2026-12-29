@@ -1,0 +1,206 @@
+/*
+ * Vault: a second pair of themes, light and dark, in the design of the owner's
+ * Networth app. Deep green ink on warm paper (or the reverse), New York for
+ * titles and the hero figure, the system face for everything else, and one
+ * accent, brass. Chosen in Settings > Appearance as `vault-light` / `vault-dark`.
+ *
+ * Unlayered, so it wins over the Ledger tokens in globals.css. Only values live
+ * here: every component keeps reading the same semantic tokens. The Swift twin
+ * is the `vault:` pair of each token in macos_app/Investa/App/Theme.swift; change both.
+ */
+:is(.vault-light, .vault-dark) {
+  --font-geist: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI";
+  --font-instrument-serif: "New York", ui-serif, Georgia, "Times New Roman";
+
+  --radius-control: 9px;
+  --radius-inset: 14px;
+  --radius-card: 18px;
+  --radius-hero: 18px;
+
+  /* The palette ramps, re-pointed. 600 and 400 are the light and dark text
+     values; the other steps keep Ledger's lightness on the new hue. */
+  --color-slate-50: #F8F6F1; --color-slate-100: #EFEBE2; --color-slate-200: #E6E1D6; --color-slate-300: #C9C2B3;
+  --color-slate-400: #8B958F; --color-slate-500: #5F6863; --color-slate-600: #4E5853; --color-slate-700: #34413B;
+  --color-slate-800: #25302B; --color-slate-900: #141B18; --color-slate-950: #0D1210;
+  --color-indigo-50: #F9F5EE; --color-indigo-100: #F3EBDE; --color-indigo-200: #E9DAC2; --color-indigo-300: #DBC095;
+  --color-indigo-400: #D4B27A; --color-indigo-500: #917237; --color-indigo-600: #826328; --color-indigo-700: #6B501C;
+  --color-indigo-800: #543E15; --color-indigo-900: #362A15; --color-indigo-950: #221A0C;
+  --color-emerald-50: #EEF6F0; --color-emerald-100: #E3F2E6; --color-emerald-200: #C6E1CB; --color-emerald-300: #99CAA3;
+  --color-emerald-400: #82CB92; --color-emerald-500: #428252; --color-emerald-600: #337344; --color-emerald-700: #255D35;
+  --color-emerald-800: #1B4827; --color-emerald-900: #1A311F; --color-emerald-950: #122115;
+  --color-rose-50: #FFF2F0; --color-rose-100: #FFE7E3; --color-rose-200: #F7CCC4; --color-rose-300: #EFA498;
+  --color-rose-400: #EB8373; --color-rose-500: #B4594B; --color-rose-600: #A34A3D; --color-rose-700: #873A2F;
+  --color-rose-800: #6B2D24; --color-rose-900: #3E1C17; --color-rose-950: #29120E;
+  --color-amber-50: #FFF6F1; --color-amber-100: #FFEDE2; --color-amber-200: #FED9C1; --color-amber-300: #FDBD92;
+  --color-amber-400: #F8A76E; --color-amber-500: #B46628; --color-amber-600: #A45714; --color-amber-700: #894607;
+  --color-amber-800: #6D3707; --color-amber-900: #4B2C17; --color-amber-950: #2F1B0D;
+  --color-violet-50: #F9F1F8; --color-violet-100: #F3E4F2; --color-violet-200: #E4C7E1; --color-violet-300: #D2A1CD;
+  --color-violet-400: #E09EDA; --color-violet-500: #995B93; --color-violet-600: #894D84; --color-violet-700: #713D6C;
+  --color-violet-800: #582E54; --color-violet-900: #3D263B; --color-violet-950: #281826;
+  --color-teal-50: #EDF7F7; --color-teal-100: #DCEFEE; --color-teal-200: #B9DCDC; --color-teal-300: #84C5C4;
+  --color-teal-400: #60CDCD; --color-teal-500: #218586; --color-teal-600: #007677; --color-teal-700: #056060;
+  --color-teal-800: #004B4B; --color-teal-900: #204142; --color-teal-950: #132929;
+  --color-sky-50: #F4F3FC; --color-sky-100: #E8E6F7; --color-sky-200: #D1CEED; --color-sky-300: #B7B0E5;
+  --color-sky-400: #B6ACF3; --color-sky-500: #7166A8; --color-sky-600: #635898; --color-sky-700: #50467D;
+  --color-sky-800: #3D3561; --color-sky-900: #322F48; --color-sky-950: #201E2F;
+}
+
+.vault-light {
+  color-scheme: light;
+
+  --background: 42.0 31.3% 93.7%; /* #F4F1EA */
+  --foreground: 156.0 18.5% 10.6%; /* #16201C */
+  --card: 45.0 66.7% 98.8%; /* #FEFDFA */
+  --card-foreground: 156.0 18.5% 10.6%; /* #16201C */
+  --popover: 0.0 0.0% 100.0%; /* #FFFFFF */
+  --popover-foreground: 156.0 18.5% 10.6%; /* #16201C */
+  --primary: 39.3 52.9% 33.3%; /* #826328 */
+  --primary-foreground: 0.0 0.0% 100.0%; /* #FFFFFF */
+  --primary-hover: 38.9 53.6% 27.1%; /* #6A5020 */
+  --primary-ink: 39.5 57.8% 28.8%; /* #74571F */
+  --primary-tint: 42.9 30.4% 91.0%; /* #EFEBE1 */
+  --secondary: 41.5 28.9% 91.2%; /* #EFEBE2 */
+  --secondary-foreground: 156.0 18.5% 10.6%; /* #16201C */
+  --muted: 41.5 28.9% 91.2%; /* #EFEBE2 */
+  --muted-foreground: 146.7 4.5% 39.0%; /* #5F6863 */
+  --ink-2: 150.0 6.0% 32.5%; /* #4E5853 */
+  --accent: 41.5 28.9% 91.2%; /* #EFEBE2 */
+  --accent-foreground: 156.0 18.5% 10.6%; /* #16201C */
+  --destructive: 7.6 45.5% 43.9%; /* #A34A3D */
+  --destructive-foreground: 0.0 0.0% 100.0%; /* #FFFFFF */
+  --border: 41.2 24.2% 87.1%; /* #E6E1D6 */
+  --input: 40.9 16.9% 74.5%; /* #C9C2B3 */
+  --ring: 39.3 52.9% 33.3%; /* #826328 */
+  --up: 135.9 38.6% 32.5%; /* #337344 */
+  --up-tint: 105.0 17.4% 91.0%; /* #E6ECE4 */
+  --down: 7.6 45.5% 43.9%; /* #A34A3D */
+  --down-tint: 18.8 40.0% 92.2%; /* #F3E8E3 */
+  --warn: 27.9 78.3% 36.1%; /* #A45714 */
+  --warn-ink: 27.9 82.2% 30.8%; /* #8F4A0E */
+  --warn-tint: 31.4 46.7% 91.2%; /* #F3E9DE */
+
+  --glass-hover: rgba(22, 32, 28, 0.05);
+  --card-elevated: #FEFDFA;
+  --card-border: #E6E1D6;
+  --menu-solid: #FFFFFF;
+  --ring-track: #EFEBE2;
+  --pie-stroke: #FEFDFA;
+
+  --plate-hi: #FFFFFF;
+  --sunk: #EFEBE2;
+  --segment-on: #FFFFFF;
+  --plate-shadow: 0 8px 14px -10px rgb(30 40 34 / 0.22);
+
+  --chart-cobalt: #826328;
+  --chart-teal: #007677;
+  --chart-plum: #894D84;
+  --chart-ochre: #626F1E;
+  --chart-orange: #A45714;
+  --chart-pink: #635898;
+  --chart-periwinkle: #32669A;
+  --chart-gain: #337344;
+  --chart-loss: #A34A3D;
+  --chart-slate: #5F6863;
+  --chart-graphite: #7F8A84;
+  --chart-tile-ink: #FFFFFF;
+  --series-1: var(--chart-cobalt);
+  --series-2: var(--chart-teal);
+  --series-3: var(--chart-plum);
+  --series-4: var(--chart-ochre);
+}
+
+.vault-dark {
+  color-scheme: dark;
+
+  --background: 156.0 16.1% 6.1%; /* #0D1210 */
+  --foreground: 96.0 13.5% 92.7%; /* #ECEFEA */
+  --card: 154.3 14.9% 9.2%; /* #141B18 */
+  --card-foreground: 96.0 13.5% 92.7%; /* #ECEFEA */
+  --popover: 153.3 14.3% 12.4%; /* #1B2420 */
+  --popover-foreground: 96.0 13.5% 92.7%; /* #ECEFEA */
+  --primary: 37.3 51.1% 65.5%; /* #D4B27A */
+  --primary-foreground: 156.0 16.1% 6.1%; /* #0D1210 */
+  --primary-hover: 38.3 58.0% 72.9%; /* #E2C592 */
+  --primary-ink: 38.3 55.7% 70.8%; /* #DEC08B */
+  --primary-tint: 60.0 12.1% 17.8%; /* #333328 */
+  --secondary: 153.3 14.3% 12.4%; /* #1B2420 */
+  --secondary-foreground: 96.0 13.5% 92.7%; /* #ECEFEA */
+  --muted: 153.3 14.3% 12.4%; /* #1B2420 */
+  --muted-foreground: 144.0 4.5% 56.5%; /* #8B958F */
+  --ink-2: 144.0 6.0% 67.1%; /* #A6B0AA */
+  --accent: 153.3 14.3% 12.4%; /* #1B2420 */
+  --accent-foreground: 96.0 13.5% 92.7%; /* #ECEFEA */
+  --destructive: 8.0 75.0% 68.6%; /* #EB8373 */
+  --destructive-foreground: 156.0 16.1% 6.1%; /* #0D1210 */
+  --border: 152.7 12.9% 16.7%; /* #25302B */
+  --input: 152.3 11.1% 22.9%; /* #34413B */
+  --ring: 37.3 51.1% 65.5%; /* #D4B27A */
+  --up: 133.2 41.2% 65.3%; /* #82CB92 */
+  --up-tint: 141.2 18.3% 18.2%; /* #26372C */
+  --down: 8.0 75.0% 68.6%; /* #EB8373 */
+  --down-tint: 20.0 16.1% 18.2%; /* #362C27 */
+  --warn: 24.8 90.8% 70.2%; /* #F8A76E */
+  --warn-ink: 24.8 90.8% 70.2%; /* #F8A76E */
+  --warn-tint: 36.7 19.1% 18.4%; /* #383126 */
+
+  --glass-hover: rgba(236, 239, 234, 0.05);
+  --card-elevated: #141B18;
+  --card-border: #25302B;
+  --menu-solid: #1B2420;
+  --ring-track: #1B2420;
+  --pie-stroke: #141B18;
+
+  --plate-hi: #18201C;
+  --sunk: #0A0E0C;
+  --segment-on: #1B2420;
+  --plate-shadow: 0 10px 18px -12px rgb(0 0 0 / 0.8);
+
+  --chart-cobalt: #D4B27A;
+  --chart-teal: #60CDCD;
+  --chart-plum: #E09EDA;
+  --chart-ochre: #B4C475;
+  --chart-orange: #F8A76E;
+  --chart-pink: #B6ACF3;
+  --chart-periwinkle: #85BCF5;
+  --chart-gain: #82CB92;
+  --chart-loss: #EB8373;
+  --chart-slate: #A6B0AA;
+  --chart-graphite: #7F8A84;
+  --chart-tile-ink: #0D1210;
+  --series-1: var(--chart-cobalt);
+  --series-2: var(--chart-teal);
+  --series-3: var(--chart-plum);
+  --series-4: var(--chart-ochre);
+}
+
+/* Plates: a faint lift of light at the top edge, a hairline and a soft shadow. */
+html:is(.vault-light, .vault-dark) :is(.card-standard, .glass-card, .metric-card, .card-hero) {
+  background: linear-gradient(178deg, var(--plate-hi), hsl(var(--card)) 62%);
+  box-shadow: var(--plate-shadow);
+}
+
+/* Segmented controls: a sunk, ruled track with the chosen segment raised. */
+html:is(.vault-light, .vault-dark) .segmented {
+  background: var(--sunk);
+  box-shadow: inset 0 0 0 1px hsl(var(--border));
+}
+html:is(.vault-light, .vault-dark) .segmented > button:is([aria-checked="true"], [aria-pressed="true"], [data-state="on"]) {
+  background: var(--segment-on);
+  box-shadow: 0 0 0 1px hsl(var(--input));
+}
+
+html:is(.vault-light, .vault-dark) .app-sidebar { background: var(--sunk); }
+html:is(.vault-light, .vault-dark) .app-sidebar [aria-current="page"] {
+  background: hsl(var(--primary) / 0.12);
+  box-shadow: 0 0 0 1px hsl(var(--primary) / 0.38);
+}
+
+/* New York has full-width lining figures, so unlike Instrument Serif it can
+   carry the one hero number, as it does in Networth. The class is doubled to outrank the figure-face rule on
+   `.tabular-nums` in globals.css. */
+html:is(.vault-light, .vault-dark) .hero-figure.hero-figure {
+  font-family: var(--font-instrument-serif), serif;
+  font-weight: 400;
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -0.01em;
+}

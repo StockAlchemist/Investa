@@ -50,7 +50,7 @@ struct ExcludedSymbolsView: View {
                     Button("Exclude") {
                         addSymbol()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.prominent)
                     .tint(.down)
                     .disabled(newSymbol.trimmingCharacters(in: .whitespaces).isEmpty)
                 }

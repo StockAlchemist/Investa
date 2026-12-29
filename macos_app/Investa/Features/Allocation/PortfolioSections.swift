@@ -29,12 +29,20 @@ private func isCashSymbol(_ s: String) -> Bool {
     let u = s.uppercased(); return u == "$CASH" || u == "CASH" || u.hasPrefix("CASH (")
 }
 
-/// Exact web palettes (AllocationPieChart 10-color, PortfolioTreemap 12-color).
+/// Ten series colours for the allocation pie and the treemap.
 private let allocPalette: [Color] = [
-    0x6366f1, 0x06b6d4, 0x10b981, 0xf59e0b, 0xef4444,
-    0x8b5cf6, 0xec4899, 0x14b8a6, 0xf97316, 0x84cc16,
-].map { Color(hex: $0) }
-private let treemapPalette: [Color] = allocPalette + [Color(hex: 0x4A62E0), Color(hex: 0x9A5DB8)]
+    .themed(0x6366F1, 0x6366F1, vault: (0x826328, 0xD4B27A)),
+    .themed(0x06B6D4, 0x06B6D4, vault: (0x007677, 0x60CDCD)),
+    .themed(0x10B981, 0x10B981, vault: (0x337344, 0x82CB92)),
+    .themed(0xF59E0B, 0xF59E0B, vault: (0x626F1E, 0xB4C475)),
+    .themed(0xEF4444, 0xEF4444, vault: (0xA34A3D, 0xEB8373)),
+    .themed(0x8B5CF6, 0x8B5CF6, vault: (0x894D84, 0xE09EDA)),
+    .themed(0xEC4899, 0xEC4899, vault: (0x635898, 0xB6ACF3)),
+    .themed(0x14B8A6, 0x14B8A6, vault: (0x32669A, 0x85BCF5)),
+    .themed(0xF97316, 0xF97316, vault: (0xA45714, 0xF8A76E)),
+    .themed(0x84CC16, 0x84CC16, vault: (0x5F6863, 0xA6B0AA)),
+]
+private let treemapPalette: [Color] = allocPalette + [Color.chartCobalt, Color.chartPlum]
 
 /// Squarified treemap (Bruls et al.) — lays sorted values into a rect, returning
 /// one frame per value in input order (matches recharts' default Treemap look).
@@ -240,7 +248,7 @@ struct AllocationDriftCard: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(.quaternary)
-                        Capsule().fill(Color.accentColor).frame(width: geo.size.width * min(1, r.current / 100))
+                        Capsule().fill(Color.brand).frame(width: geo.size.width * min(1, r.current / 100))
                         if r.target > 0 {
                             Rectangle().fill(.primary.opacity(0.7)).frame(width: 2)
                                 .offset(x: geo.size.width * min(1, r.target / 100))
@@ -516,10 +524,10 @@ struct PortfolioTreemapView: View {
                 RoundedRectangle(cornerRadius: 3).fill(leaf.color)
                 if showLabel {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(leaf.symbol).appFont(.system(size: 13, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+                        Text(leaf.symbol).appFont(.system(size: 13, weight: .bold)).foregroundStyle(Color.chartTileInk).lineLimit(1)
                         if showPct {
                             Text(String(format: "%.1f%%", leaf.pct)).appFont(.system(size: 11))
-                                .foregroundStyle(.white.opacity(0.8)).monospacedDigit()
+                                .foregroundStyle(Color.chartTileInk.opacity(0.8)).monospacedDigit()
                         }
                     }
                     .padding(.leading, 6).padding(.top, 5)
@@ -767,10 +775,10 @@ struct HoldingsHeatmapView: View {
             RoundedRectangle(cornerRadius: 2).fill(leaf.color)
             if showLabel {
                 VStack(spacing: 1) {
-                    Text(leaf.symbol).appFont(.system(size: 11, weight: .heavy)).foregroundStyle(.white).lineLimit(1)
+                    Text(leaf.symbol).appFont(.system(size: 11, weight: .heavy)).foregroundStyle(Color.chartTileInk).lineLimit(1)
                     if showPct, let pctText {
                         Text(pctText).appFont(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.92)).monospacedDigit()
+                            .foregroundStyle(Color.chartTileInk.opacity(0.92)).monospacedDigit()
                     }
                 }
             }

@@ -31,7 +31,6 @@ struct StockDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.horizontalSizeClass) var hSizeClass
-    @Environment(\.colorScheme) private var colorScheme
     // Two labels on this screen are built by concatenating `Text` values, which
     // only compose while they stay `Text` — so they resolve their `AppFont` by
     // hand instead of going through the `.appFont(_:)` view modifier.
@@ -613,7 +612,7 @@ struct StockDetailView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
                         .appFont(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.chartTileInk)
                         .frame(width: 26, height: 26)
                         .background(
                             LinearGradient(colors: [.plum, .brand], startPoint: .topLeading, endPoint: .bottomTrailing),
@@ -1025,7 +1024,7 @@ struct StockDetailView: View {
             VStack(spacing: 12) {
                 Image(systemName: "sparkles").appFont(.largeTitle).foregroundStyle(.plum.opacity(0.4))
                 Text("No analysis data available.").foregroundStyle(.secondary)
-                Button("Generate Analysis") { Task { await viewModel.loadAnalysis(force: true) } }.buttonStyle(.borderedProminent)
+                Button("Generate Analysis") { Task { await viewModel.loadAnalysis(force: true) } }.buttonStyle(.prominent)
             }.frame(maxWidth: .infinity).padding(40)
         }
     }
@@ -1152,7 +1151,7 @@ struct StockDetailView: View {
         let ranked = rankedRows(stmt)
         let chartable = ranked.filter(\.isChartable)
         let slots = effectiveSlots(chartable)
-        let colors = StatementChartConfig.colors(colorScheme)
+        let colors = StatementChartConfig.colors
 
         // Newest-first from the API; charts read left-to-right in time.
         let range = chartRange ?? period.defaultRange
@@ -2141,7 +2140,7 @@ struct AIReviewSummaryCard: View {
             HStack(spacing: isPhoneLayout ? 10 : 14) {
                 Image(systemName: "sparkles")
                     .appFont(.system(size: isPhoneLayout ? 17 : 22))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.chartTileInk)
                     .frame(width: badgeSize, height: badgeSize)
                     .background(Color.plum, in: RoundedRectangle(cornerRadius: isPhoneLayout ? 9 : 11, style: .continuous))
 

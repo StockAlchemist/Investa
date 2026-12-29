@@ -70,12 +70,12 @@ interface PerformanceGraphProps {
 }
 
 const COLORS = [
-    "#D2491F", // Portfolio (Red)
-    "#259A91", // Investa Cyan (Benchmark 1)
-    "#C8921E", // Amber (Benchmark 2)
-    "#9A5DB8", // Violet (Benchmark 3)
-    "#D2491F", // Rose (Benchmark 4)
-    "#1F9D6C", // Emerald (Benchmark 5)
+    "var(--chart-loss)", // Portfolio (Red)
+    "var(--chart-teal)", // Investa Cyan (Benchmark 1)
+    "var(--chart-ochre)", // Amber (Benchmark 2)
+    "var(--chart-plum)", // Violet (Benchmark 3)
+    "var(--chart-loss)", // Rose (Benchmark 4)
+    "var(--chart-gain)", // Emerald (Benchmark 5)
 ];
 
 export default function PerformanceGraph({
@@ -663,15 +663,15 @@ export default function PerformanceGraph({
                             <Legend verticalAlign="top" wrapperStyle={{ paddingBottom: '10px' }} />
                             <defs>
                                 <linearGradient id="colorTwr" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor="#D2491F" stopOpacity={0.8} />
-                                    <stop offset="95%" stopColor="#D2491F" stopOpacity={0} />
+                                    <stop offset="5%" stopColor="var(--chart-loss)" stopOpacity={0.8} />
+                                    <stop offset="95%" stopColor="var(--chart-loss)" stopOpacity={0} />
                                 </linearGradient>
                             </defs>
                             <Line
                                 type="monotone"
                                 dataKey="twr"
                                 name="Portfolio"
-                                stroke="#D2491F"
+                                stroke="var(--chart-loss)"
                                 strokeWidth={2}
                                 dot={false}
                                 activeDot={{ r: 4, strokeWidth: 0 }}
@@ -697,7 +697,7 @@ export default function PerformanceGraph({
                                     name={`FX (${currency}/USD)`}
                                     type="monotone"
                                     dataKey="fx_return"
-                                    stroke="#C8921E"
+                                    stroke="var(--chart-ochre)"
                                     strokeWidth={1.5}
                                     strokeDasharray="5 5"
                                     dot={false}
@@ -715,8 +715,8 @@ export default function PerformanceGraph({
                         <AreaChart syncId="portfolio-sync" data={chartedData} margin={{ top: 5, right: 5, left: 0, bottom: 5 }}>
                             <defs>
                                 <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor="#4A62E0" stopOpacity={0.3} />
-                                    <stop offset="95%" stopColor="#4A62E0" stopOpacity={0} />
+                                    <stop offset="5%" stopColor="var(--chart-cobalt)" stopOpacity={0.3} />
+                                    <stop offset="95%" stopColor="var(--chart-cobalt)" stopOpacity={0} />
                                 </linearGradient>
                             </defs>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
@@ -750,7 +750,7 @@ export default function PerformanceGraph({
                                 <YAxis
                                     yAxisId="right"
                                     orientation="right"
-                                    tick={{ fontSize: 10, fill: '#C8921E' }}
+                                    tick={{ fontSize: 10, fill: 'var(--chart-ochre)' }}
                                     axisLine={false}
                                     tickLine={false}
                                     width={40}
@@ -766,7 +766,7 @@ export default function PerformanceGraph({
                                 name="Portfolio Value"
                                 type="monotone"
                                 dataKey="value"
-                                stroke="#4A62E0"
+                                stroke="var(--chart-cobalt)"
                                 fillOpacity={1}
                                 fill="url(#colorValue)"
                                 strokeWidth={2}
@@ -777,7 +777,7 @@ export default function PerformanceGraph({
                                     name={`FX (${currency}/USD)`}
                                     type="monotone"
                                     dataKey="fx_rate"
-                                    stroke="#C8921E"
+                                    stroke="var(--chart-ochre)"
                                     strokeWidth={1.5}
                                     strokeDasharray="5 5"
                                     dot={false}
@@ -794,8 +794,8 @@ export default function PerformanceGraph({
                         <AreaChart syncId="portfolio-sync" data={chartedData} margin={{ top: 5, right: 5, left: 0, bottom: 5 }}>
                             <defs>
                                 <linearGradient id="colorDrawdown" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor="#D2491F" stopOpacity={0.1} />
-                                    <stop offset="95%" stopColor="#D2491F" stopOpacity={0} />
+                                    <stop offset="5%" stopColor="var(--chart-loss)" stopOpacity={0.1} />
+                                    <stop offset="95%" stopColor="var(--chart-loss)" stopOpacity={0} />
                                 </linearGradient>
                             </defs>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
@@ -829,7 +829,7 @@ export default function PerformanceGraph({
                                 name="Drawdown"
                                 type="monotone"
                                 dataKey="drawdown"
-                                stroke="#D2491F"
+                                stroke="var(--chart-loss)"
                                 fillOpacity={1}
                                 fill="url(#colorDrawdown)"
                                 strokeWidth={2}

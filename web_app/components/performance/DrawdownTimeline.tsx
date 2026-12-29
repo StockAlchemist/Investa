@@ -71,8 +71,8 @@ export default function DrawdownTimeline({ history, isLoading }: DrawdownTimelin
                         <AreaChart data={series} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
                             <defs>
                                 <linearGradient id="dd-grad" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="0%" stopColor="#D2491F" stopOpacity={0.05} />
-                                    <stop offset="100%" stopColor="#D2491F" stopOpacity={0.4} />
+                                    <stop offset="0%" stopColor="var(--chart-loss)" stopOpacity={0.05} />
+                                    <stop offset="100%" stopColor="var(--chart-loss)" stopOpacity={0.4} />
                                 </linearGradient>
                             </defs>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
@@ -94,7 +94,7 @@ export default function DrawdownTimeline({ history, isLoading }: DrawdownTimelin
                             <Area
                                 type="monotone"
                                 dataKey="drawdown"
-                                stroke="#D2491F"
+                                stroke="var(--chart-loss)"
                                 strokeWidth={1.5}
                                 fill="url(#dd-grad)"
                                 isAnimationActive={false}

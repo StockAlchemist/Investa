@@ -28,8 +28,8 @@ interface AllocationPieChartProps {
 }
 
 const PALETTE = [
-    '#4A62E0', '#259A91', '#1F9D6C', '#C8921E', '#D2491F',
-    '#9A5DB8', '#C2588A', '#259A91', '#D07A2A', '#1F9D6C',
+    'var(--chart-cobalt)', 'var(--chart-teal)', 'var(--chart-gain)', 'var(--chart-ochre)', 'var(--chart-loss)',
+    'var(--chart-plum)', 'var(--chart-pink)', 'var(--chart-teal)', 'var(--chart-orange)', 'var(--chart-gain)',
 ];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

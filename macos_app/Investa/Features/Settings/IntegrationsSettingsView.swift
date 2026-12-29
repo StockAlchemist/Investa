@@ -82,7 +82,7 @@ struct IntegrationsSettingsView: View {
                         .frame(maxWidth: .infinity)
                         .fontWeight(.semibold)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.prominent)
                     .disabled(isSavingIBKR || ibkrToken.isEmpty || ibkrQuery.isEmpty)
 
                     Button {

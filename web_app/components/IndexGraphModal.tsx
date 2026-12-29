@@ -32,11 +32,11 @@ interface IndexGraphModalProps {
 }
 
 const COLORS = [
-    "#259A91", // Investa Cyan
-    "#C8921E", // Amber
-    "#9A5DB8", // Violet
-    "#D2491F", // Rose
-    "#1F9D6C", // Emerald
+    "var(--chart-teal)", // Investa Cyan
+    "var(--chart-ochre)", // Amber
+    "var(--chart-plum)", // Violet
+    "var(--chart-loss)", // Rose
+    "var(--chart-gain)", // Emerald
 ];
 
 const CustomTooltip = ({ active, payload, label, period }: {

@@ -1,7 +1,7 @@
 'use client';
 import React, { useMemo, useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useTheme } from 'next-themes';
+import { useIsDark } from '@/lib/theme';
 import { Grid2x2, ChevronDown } from 'lucide-react';
 import { fetchSP500Heatmap, type SP500HeatmapItem } from '../lib/api';
 import { cn } from '../lib/utils';
@@ -206,10 +206,10 @@ export default function SP500Heatmap() {
     // The server has no theme, so the first paint has to commit to one; staying
     // on the dark palette until mount keeps the markup stable and avoids a
     // hydration mismatch on ~500 inline tile colours.
-    const { resolvedTheme } = useTheme();
+    const isDark = useIsDark();
     const [mounted, setMounted] = useState(false);
     useEffect(() => setMounted(true), []);
-    const heatTheme: HeatTheme = mounted && resolvedTheme === 'light' ? 'light' : 'dark';
+    const heatTheme: HeatTheme = mounted && !isDark ? 'light' : 'dark';
     const palette = HEAT_PALETTES[heatTheme];
     
     // Tooltip state

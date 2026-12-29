@@ -13,18 +13,18 @@ interface PortfolioDonutProps {
 }
 
 const COLORS = [
-    '#259A91', // Brand Cyan
-    '#7C93E8', // Sky
-    '#4A62E0', // Blue
-    '#4A62E0', // Indigo
-    '#9A5DB8', // Violet
-    '#9A5DB8', // Fuchsia
-    '#C2588A', // Pink
-    '#D2491F', // Rose
-    '#C8921E', // Amber
-    '#1F9D6C', // Emerald
-    '#259A91', // Teal
-    '#6A6C74', // Slate for others
+    'var(--chart-teal)', // Brand Cyan
+    'var(--chart-periwinkle)', // Sky
+    'var(--chart-cobalt)', // Blue
+    'var(--chart-cobalt)', // Indigo
+    'var(--chart-plum)', // Violet
+    'var(--chart-plum)', // Fuchsia
+    'var(--chart-pink)', // Pink
+    'var(--chart-loss)', // Rose
+    'var(--chart-ochre)', // Amber
+    'var(--chart-gain)', // Emerald
+    'var(--chart-teal)', // Teal
+    'var(--chart-slate)', // Slate for others
 ];
 
 const METRICS = [
@@ -447,7 +447,7 @@ export default function PortfolioDonut({ holdings, currency }: PortfolioDonutPro
                 unrealizedGain: other.reduce((s, h) => s + h.unrealizedGain, 0),
                 costBasis: other.reduce((s, h) => s + h.costBasis, 0),
                 percent: otherVal / totalVal,
-                color: '#8E9099'
+                color: 'var(--chart-graphite)'
             });
         }
         return processed;
@@ -512,7 +512,7 @@ export default function PortfolioDonut({ holdings, currency }: PortfolioDonutPro
                 unrealizedGain: other.reduce((s, acc) => s + acc.unrealizedGain, 0),
                 costBasis: other.reduce((s, acc) => s + acc.costBasis, 0),
                 percent: otherVal / totalVal,
-                color: '#8E9099'
+                color: 'var(--chart-graphite)'
             });
         }
         

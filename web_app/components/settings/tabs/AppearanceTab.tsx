@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
 import { Monitor, Sun, Moon } from 'lucide-react';
+import { isDarkTheme } from '../../../lib/theme';
 import { cn } from '../../../lib/utils';
 import {
     cardClassName,
@@ -14,6 +15,8 @@ const THEMES = [
     { id: 'system', label: 'System', icon: Monitor, hint: 'Follow the device appearance' },
     { id: 'light', label: 'Light', icon: Sun, hint: 'Always use the light theme' },
     { id: 'dark', label: 'Dark', icon: Moon, hint: 'Always use the dark theme' },
+    { id: 'vault-light', label: 'Vault Light', icon: Sun, hint: 'Warm paper, green ink and brass, as in Networth' },
+    { id: 'vault-dark', label: 'Vault Dark', icon: Moon, hint: 'Deep green-black and brass, as in Networth' },
 ] as const;
 
 /**
@@ -42,7 +45,7 @@ export const AppearanceTab: React.FC = () => {
             </div>
 
             <p className="text-sm text-muted-foreground mb-4">
-                Choose the light or dark theme, or follow whatever the device is set to.
+                Choose a light or dark theme, or follow whatever the device is set to. Vault is the design of the Networth app.
             </p>
 
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Theme">
@@ -71,7 +74,7 @@ export const AppearanceTab: React.FC = () => {
 
             {mounted && theme === 'system' && (
                 <p className="text-xs text-muted-foreground mt-3">
-                    Currently showing the {resolvedTheme === 'dark' ? 'dark' : 'light'} theme.
+                    Currently showing the {isDarkTheme(resolvedTheme) ? 'dark' : 'light'} theme.
                 </p>
             )}
         </div>

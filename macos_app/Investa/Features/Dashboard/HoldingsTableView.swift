@@ -1082,7 +1082,7 @@ struct HoldingsTableView: View {
 
     @ViewBuilder private func aiScoreCell(_ v: Double?) -> some View {
         if let v, v > 0 {
-            Text(String(format: "%.1f", v)).appFont(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+            Text(String(format: "%.1f", v)).appFont(.system(size: 11, weight: .bold)).foregroundStyle(Color.chartTileInk)
                 .padding(.horizontal, 5).padding(.vertical, 2)
                 .background(v >= 8 ? Color.up : (v >= 6 ? .warn : Color.down), in: RoundedRectangle(cornerRadius: 4))
         } else { Text("—").foregroundStyle(.tertiary) }
@@ -1219,7 +1219,7 @@ struct HoldingsTableView: View {
                 }
                 if visibleRows < count {
                     Button("Show More") { visibleRows = min(count, visibleRows + 20) }
-                        .buttonStyle(.borderedProminent).tint(Theme.brand).controlSize(.small)
+                        .buttonStyle(.prominent).tint(Theme.brand).controlSize(.small)
                     Button("Show All") { visibleRows = count }.controlSize(.small)
                 }
                 Spacer()
@@ -1275,8 +1275,8 @@ struct HoldingsTableView: View {
     }
 
     private func badgeColor(_ s: String) -> Color {
-        let palette = [Color(hex: 0x4A62E0), Color(hex: 0x259A91), Color(hex: 0x1F9D6C), Color(hex: 0xC8921E),
-                       Color(hex: 0xC2588A), Color(hex: 0x9A5DB8), Color(hex: 0xD07A2A)]
+        let palette = [Color.chartCobalt, Color.chartTeal, Color.chartGain, Color.chartOchre,
+                       Color.chartPink, Color.chartPlum, Color.chartOrange]
         return palette[abs(s.hashValue) % palette.count]
     }
 
@@ -1371,7 +1371,7 @@ private struct TagEditorSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                 Button("Save") { save() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.prominent)
                     .disabled(isSaving)
             }
             .padding(16)

@@ -1,14 +1,31 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { queryPersister } from '@/lib/query_persistence';
 
-import { ThemeProvider } from 'next-themes';
+import { ThemeProvider, useTheme } from 'next-themes';
+import { THEME_GROUND, THEME_NAMES } from '@/lib/theme';
 import { StockModalProvider } from '@/context/StockModalContext';
 import { WatchlistProvider } from '@/context/WatchlistContext';
 import { useImportServersFromHash } from '@/lib/servers';
+
+/**
+ * Paints the browser's own bars in the chosen theme's ground. The tags Next
+ * renders follow the device's light/dark setting only, which is wrong as soon
+ * as a theme is picked by hand.
+ */
+function ThemeColor() {
+    const { resolvedTheme } = useTheme();
+    useEffect(() => {
+        const ground = resolvedTheme && THEME_GROUND[resolvedTheme];
+        if (!ground) return;
+        document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
+            .forEach((meta) => { meta.content = ground; });
+    }, [resolvedTheme]);
+    return null;
+}
 
 export default function Providers({ children }: { children: React.ReactNode }) {
     const [queryClient] = useState(() => new QueryClient({
@@ -30,7 +47,8 @@ export default function Providers({ children }: { children: React.ReactNode }) {
         // Fallback for SSR or if window is undefined, though this is a client component
         return (
             <QueryClientProvider client={queryClient}>
-                <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+                <ThemeProvider attribute="class" defaultTheme="system" enableSystem themes={THEME_NAMES}>
+                    <ThemeColor />
                     <StockModalProvider>
                         <WatchlistProvider>
                             {children}
@@ -57,7 +75,8 @@ export default function Providers({ children }: { children: React.ReactNode }) {
                 },
             }}
         >
-            <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+            <ThemeProvider attribute="class" defaultTheme="system" enableSystem themes={THEME_NAMES}>
+                <ThemeColor />
                 <StockModalProvider>
                     <WatchlistProvider>
                         {children}

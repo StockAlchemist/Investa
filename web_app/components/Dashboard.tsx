@@ -438,7 +438,7 @@ function PortfolioHeroCard({
                         </div>
                     ) : (
                         <>
-                            <span className={cn('font-semibold leading-none tracking-[-0.02em] tabular-nums text-foreground whitespace-nowrap', heroFigureSize)}>
+                            <span className={cn('hero-figure font-semibold leading-none tracking-[-0.02em] tabular-nums text-foreground whitespace-nowrap', heroFigureSize)}>
                                 {heroFigure}
                             </span>
                             {dayGL !== null && (

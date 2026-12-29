@@ -149,7 +149,7 @@ struct StockIcon: View {
         let color = palette[abs(hash(symbol)) % palette.count]
         return color.overlay(
             Text(symbol.prefix(1).uppercased())
-                .appFont(.system(size: side * 0.5, weight: .bold)).foregroundStyle(.white))
+                .appFont(.system(size: side * 0.5, weight: .bold)).foregroundStyle(Color.chartTileInk))
     }
 
     private var cashMonogram: some View {

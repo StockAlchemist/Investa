@@ -205,7 +205,7 @@ struct AIView: View {
                 .foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button { Task { await viewModel.load(currency: cur, accounts: appState.accountsQuery, refresh: true) } } label: {
                 Label("Generate Analysis", systemImage: "sparkles")
-            }.buttonStyle(.borderedProminent)
+            }.buttonStyle(.prominent)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).padding(40)
     }

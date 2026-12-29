@@ -59,18 +59,18 @@ interface ChartEvent {
 }
 
 const EVENT_STYLES: Record<EventKind, { color: string; letter: string }> = {
-    buy: { color: '#1F9D6C', letter: 'B' },       // green
-    sell: { color: '#D2491F', letter: 'S' },      // red
-    dividend: { color: '#C8921E', letter: 'D' },  // amber
-    earnings: { color: '#9A5DB8', letter: 'E' },  // purple
+    buy: { color: 'var(--chart-gain)', letter: 'B' },       // green
+    sell: { color: 'var(--chart-loss)', letter: 'S' },      // red
+    dividend: { color: 'var(--chart-ochre)', letter: 'D' },  // amber
+    earnings: { color: 'var(--chart-plum)', letter: 'E' },  // purple
 };
 
 // Benchmarks selectable as return-% overlays. `name` matches the backend's
 // BENCHMARK_MAPPING keys; `key` is the mapped Yahoo ticker the API returns as a column.
 const BENCHMARKS = [
-    { name: 'S&P 500', key: '^GSPC', color: '#C8921E' },   // amber
-    { name: 'NASDAQ', key: '^IXIC', color: '#9A5DB8' },    // purple
-    { name: 'Dow Jones', key: '^DJI', color: '#7C93E8' },  // sky
+    { name: 'S&P 500', key: '^GSPC', color: 'var(--chart-ochre)' },   // amber
+    { name: 'NASDAQ', key: '^IXIC', color: 'var(--chart-plum)' },    // purple
+    { name: 'Dow Jones', key: '^DJI', color: 'var(--chart-periwinkle)' },  // sky
 ] as const;
 
 interface CustomTooltipProps {
@@ -857,16 +857,16 @@ export default function StockPriceChart({ symbol, currency, avgCost, hidePrice, 
                         <ComposedChart data={chartDataWithEvents} margin={{ top: 5, right: 5, left: 0, bottom: 5 }}>
                             <defs>
                                 <linearGradient id="colorPrice" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor="#4A62E0" stopOpacity={0.3} />
-                                    <stop offset="95%" stopColor="#4A62E0" stopOpacity={0} />
+                                    <stop offset="5%" stopColor="var(--chart-cobalt)" stopOpacity={0.3} />
+                                    <stop offset="95%" stopColor="var(--chart-cobalt)" stopOpacity={0} />
                                 </linearGradient>
                                 <linearGradient id="splitColorFill" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset={gradientOffset} stopColor="#1F9D6C" stopOpacity={0.15} />
-                                    <stop offset={gradientOffset} stopColor="#D2491F" stopOpacity={0.15} />
+                                    <stop offset={gradientOffset} stopColor="var(--chart-gain)" stopOpacity={0.15} />
+                                    <stop offset={gradientOffset} stopColor="var(--chart-loss)" stopOpacity={0.15} />
                                 </linearGradient>
                                 <linearGradient id="splitColorStroke" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset={gradientOffset} stopColor="#1F9D6C" stopOpacity={1} />
-                                    <stop offset={gradientOffset} stopColor="#D2491F" stopOpacity={1} />
+                                    <stop offset={gradientOffset} stopColor="var(--chart-gain)" stopOpacity={1} />
+                                    <stop offset={gradientOffset} stopColor="var(--chart-loss)" stopOpacity={1} />
                                 </linearGradient>
                             </defs>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" opacity={0.5} />
@@ -907,7 +907,7 @@ export default function StockPriceChart({ symbol, currency, avgCost, hidePrice, 
                                 cursor={{ stroke: 'var(--border)', strokeWidth: 1, strokeDasharray: '4 4' }}
                             />
 
-                            <Bar dataKey="volume" yAxisId="vol" fill="#8E9099" opacity={0.15} barSize={period === '1d' ? undefined : 6} />
+                            <Bar dataKey="volume" yAxisId="vol" fill="var(--chart-graphite)" opacity={0.15} barSize={period === '1d' ? undefined : 6} />
 
                             {view === 'price' ? (
                                 <>
@@ -915,7 +915,7 @@ export default function StockPriceChart({ symbol, currency, avgCost, hidePrice, 
                                         yAxisId="main"
                                         type="monotone"
                                         dataKey="value"
-                                        stroke="#4A62E0"
+                                        stroke="var(--chart-cobalt)"
                                         strokeWidth={2}
                                         fillOpacity={1}
                                         fill="url(#colorPrice)"
@@ -926,7 +926,7 @@ export default function StockPriceChart({ symbol, currency, avgCost, hidePrice, 
                                             yAxisId="main"
                                             type="monotone"
                                             dataKey="sma50"
-                                            stroke="#D07A2A" // Orange
+                                            stroke="var(--chart-orange)" // Orange
                                             strokeWidth={1.5}
                                             dot={false}
                                             activeDot={{ r: 4 }}
@@ -938,7 +938,7 @@ export default function StockPriceChart({ symbol, currency, avgCost, hidePrice, 
                                             yAxisId="main"
                                             type="monotone"
                                             dataKey="sma200"
-                                            stroke="#9A5DB8" // Purple
+                                            stroke="var(--chart-plum)" // Purple
                                             strokeWidth={1.5}
                                             dot={false}
                                             activeDot={{ r: 4 }}
@@ -949,13 +949,13 @@ export default function StockPriceChart({ symbol, currency, avgCost, hidePrice, 
                                         <ReferenceLine
                                             yAxisId="main"
                                             y={avgCost}
-                                            stroke="#6A6C74" // Slate 500
+                                            stroke="var(--chart-slate)" // Slate 500
                                             strokeDasharray="5 5"
                                             strokeWidth={1.5}
                                             label={{
                                                 value: `AVG COST: ${formatCurrency(avgCost, currency)}`,
                                                 position: 'right',
-                                                fill: '#6A6C74',
+                                                fill: 'var(--chart-slate)',
                                                 fontSize: 10,
                                                 fontWeight: 'bold',
                                                 offset: 10

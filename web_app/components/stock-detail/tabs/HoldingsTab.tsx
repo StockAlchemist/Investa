@@ -15,7 +15,7 @@ interface HoldingsTabProps {
     fundamentals: any;
 }
 
-const COLORS = ['#259A91', '#4A62E0', '#9A5DB8', '#C2588A', '#D2491F', '#C8921E', '#1F9D6C', '#4A62E0'];
+const COLORS = ['var(--chart-teal)', 'var(--chart-cobalt)', 'var(--chart-plum)', 'var(--chart-pink)', 'var(--chart-loss)', 'var(--chart-ochre)', 'var(--chart-gain)', 'var(--chart-cobalt)'];
 
 export const HoldingsTab: React.FC<HoldingsTabProps> = ({ fundamentals }) => {
     const { openStockDetail } = useStockModal();

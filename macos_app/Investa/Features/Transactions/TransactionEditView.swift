@@ -152,7 +152,7 @@ struct TransactionEditView: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                 Button(existing == nil ? "Add" : "Save") { submit() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.prominent)
                     .disabled(isSaving || symbol.isEmpty)
             }
             .padding(16)

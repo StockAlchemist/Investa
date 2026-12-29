@@ -116,10 +116,10 @@ struct AIChatLauncher: View {
             .foregroundStyle(.white)
             .frame(width: diameter, height: diameter)
             .background(
-                LinearGradient(colors: [Color(hex: 0x4f46e5), Color(hex: 0x9A5DB8)],
+                LinearGradient(colors: [Color.chatStart, Color.chatEnd],
                                startPoint: .topTrailing, endPoint: .bottomLeading),
                 in: Circle())
-            .shadow(color: Color(hex: 0x4A62E0).opacity(0.4), radius: 12, y: 4)
+            .shadow(color: Color.chartCobalt.opacity(0.4), radius: 12, y: 4)
             .contentShape(Circle())
             .onTapGesture { showChat = true }
             .accessibilityLabel("Open Investa AI Chat")
@@ -176,7 +176,7 @@ struct AIChatView: View {
             Image(systemName: "sparkles")
                 .appFont(.callout.weight(.semibold)).foregroundStyle(.white)
                 .frame(width: 32, height: 32)
-                .background(LinearGradient(colors: [Color(hex: 0x4A62E0), Color(hex: 0x9A5DB8)],
+                .background(LinearGradient(colors: [Color.chatStart, Color.chatEnd],
                                            startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 9))
             VStack(alignment: .leading, spacing: 1) {
                 Text("Investa AI").appFont(.headline)
@@ -235,10 +235,10 @@ struct AIChatView: View {
                 Text(Self.markdown(text))
                     .appFont(.callout)
                     .textSelection(.enabled)
-                    .foregroundStyle(isUser ? .white : .primary)
+                    .foregroundStyle(isUser ? Color.onBrand : .primary)
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .background(
-                        isUser ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.background.secondary),
+                        isUser ? AnyShapeStyle(Color.brand) : AnyShapeStyle(.background.secondary),
                         in: RoundedRectangle(cornerRadius: 14))
                 Text(isUser ? "You" : "Investa AI")
                     .appFont(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
@@ -270,9 +270,9 @@ struct AIChatView: View {
                 .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
             Button(action: vm.send) {
                 Image(systemName: "arrow.up")
-                    .appFont(.callout.weight(.bold)).foregroundStyle(.white)
+                    .appFont(.callout.weight(.bold)).foregroundStyle(Color.onBrand)
                     .frame(width: 36, height: 36)
-                    .background(Color.accentColor, in: Circle())
+                    .background(Color.brand, in: Circle())
             }
             .buttonStyle(.plain)
             .disabled(vm.isLoading || vm.input.trimmingCharacters(in: .whitespaces).isEmpty)

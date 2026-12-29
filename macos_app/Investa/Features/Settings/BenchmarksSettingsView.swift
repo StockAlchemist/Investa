@@ -109,7 +109,7 @@ struct BenchmarksSettingsView: View {
                             }
                             .fontWeight(.semibold)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.prominent)
                         .tint(Color.brand)
                         .disabled(customTicker.trimmingCharacters(in: .whitespaces).isEmpty)
                     }

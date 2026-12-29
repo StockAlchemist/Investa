@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { useTheme } from 'next-themes';
+import { useIsDark } from '@/lib/theme';
 import {
     TrendingUp,
     Scale,
@@ -161,7 +161,7 @@ const ParamItem = ({
             {info && (
                 <div className="group relative">
                     <HelpCircle className="w-2.5 h-2.5 text-muted-foreground/50 hover:text-indigo-500 cursor-help" />
-                    <div className="absolute bottom-full left-0 mb-2 w-52 p-3 bg-white dark:bg-[#1e293b] text-slate-900 dark:text-white text-[10px] rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[100] shadow-xl border border-slate-200 dark:border-slate-800">
+                    <div className="absolute bottom-full left-0 mb-2 w-52 p-3 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-[10px] rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-[100] shadow-xl border border-slate-200 dark:border-slate-800">
                         {info.description}
                         <div className="mt-1 pt-1 font-bold text-indigo-600 dark:text-indigo-400">Default: {info.default}</div>
                     </div>
@@ -611,8 +611,7 @@ export const ValuationTab: React.FC<ValuationTabProps> = ({
     const [customOverrides, setCustomOverrides] = useState<Record<string, Record<string, number>>>({});
     const [editingModelKeys, setEditingModelKeys] = useState<Set<string>>(new Set());
 
-    const { resolvedTheme } = useTheme();
-    const isDarkMode = resolvedTheme === 'dark';
+    const isDarkMode = useIsDark();
 
     // Live calculation of blended score & model custom values
     const { customAverage, customMarginOfSafety, customModelValues, hasAnyCustom } = useMemo(() => {
@@ -1883,14 +1882,14 @@ export const ValuationTab: React.FC<ValuationTabProps> = ({
                                             >
                                                 <defs>
                                                     <linearGradient id="colorBellFill" x1="0" y1="0" x2="0" y2="1">
-                                                        <stop offset="0%" stopColor="#4A62E0" stopOpacity={0.3} />
-                                                        <stop offset="100%" stopColor="#4A62E0" stopOpacity={0} />
+                                                        <stop offset="0%" stopColor="var(--chart-cobalt)" stopOpacity={0.3} />
+                                                        <stop offset="100%" stopColor="var(--chart-cobalt)" stopOpacity={0} />
                                                     </linearGradient>
                                                 </defs>
                                                 <CartesianGrid
                                                     strokeDasharray="3 3"
                                                     vertical={false}
-                                                    stroke={isDarkMode ? "#4C4E56" : "#E4E2DA"}
+                                                    stroke={isDarkMode ? "var(--color-slate-600)" : "var(--color-slate-200)"}
                                                     opacity={isDarkMode ? 0.3 : 0.8}
                                                 />
                                                 <XAxis
@@ -1902,7 +1901,7 @@ export const ValuationTab: React.FC<ValuationTabProps> = ({
                                                     tickLine={false}
                                                     axisLine={false}
                                                     minTickGap={30}
-                                                    stroke={isDarkMode ? "#8E9099" : "#6A6C74"}
+                                                    stroke={isDarkMode ? "var(--chart-graphite)" : "var(--chart-slate)"}
                                                 />
                                                 <YAxis hide />
                                                 <Tooltip
@@ -1923,35 +1922,35 @@ export const ValuationTab: React.FC<ValuationTabProps> = ({
                                                 <Area
                                                     type="monotone"
                                                     dataKey="count"
-                                                    stroke="#4A62E0"
+                                                    stroke="var(--chart-cobalt)"
                                                     strokeWidth={2}
                                                     fill="url(#colorBellFill)"
                                                     isAnimationActive={false}
                                                 />
                                                 <ReferenceLine
                                                     x={scaledMc.bear}
-                                                    stroke="#D2491F"
+                                                    stroke="var(--chart-loss)"
                                                     strokeDasharray="3 3"
-                                                    label={{ value: 'Bear', position: 'top', fill: '#D2491F', fontSize: 10, fontWeight: 'bold' }}
+                                                    label={{ value: 'Bear', position: 'top', fill: 'var(--chart-loss)', fontSize: 10, fontWeight: 'bold' }}
                                                 />
                                                 <ReferenceLine
                                                     x={scaledMc.base}
-                                                    stroke="#259A91"
+                                                    stroke="var(--chart-teal)"
                                                     strokeDasharray="3 3"
-                                                    label={{ value: 'Median', position: 'top', fill: '#259A91', fontSize: 10, fontWeight: 'bold' }}
+                                                    label={{ value: 'Median', position: 'top', fill: 'var(--chart-teal)', fontSize: 10, fontWeight: 'bold' }}
                                                 />
                                                 <ReferenceLine
                                                     x={scaledMc.bull}
-                                                    stroke="#1F9D6C"
+                                                    stroke="var(--chart-gain)"
                                                     strokeDasharray="3 3"
-                                                    label={{ value: 'Bull', position: 'top', fill: '#1F9D6C', fontSize: 10, fontWeight: 'bold' }}
+                                                    label={{ value: 'Bull', position: 'top', fill: 'var(--chart-gain)', fontSize: 10, fontWeight: 'bold' }}
                                                 />
                                                 {currentPriceVal > 0 && (
                                                     <ReferenceLine
                                                         x={currentPriceVal}
-                                                        stroke="#9A5DB8"
+                                                        stroke="var(--chart-plum)"
                                                         strokeWidth={2}
-                                                        label={{ value: 'Current Price', position: 'bottom', fill: '#9A5DB8', fontSize: 10, fontWeight: 'bold' }}
+                                                        label={{ value: 'Current Price', position: 'bottom', fill: 'var(--chart-plum)', fontSize: 10, fontWeight: 'bold' }}
                                                     />
                                                 )}
                                             </AreaChart>

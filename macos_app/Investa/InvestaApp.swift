@@ -27,6 +27,7 @@ struct InvestaApp: App {
                     .iPhoneTextScale()
                     .macMinSize(width: 900, height: 600)
             }
+            .storedPalette()
         }
         #if os(macOS)
         .windowResizability(.contentMinSize)

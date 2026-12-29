@@ -20,9 +20,9 @@ const DIMENSIONS: { key: Dimension; label: string }[] = [
 ];
 
 const PALETTE = [
-    '#4A62E0', '#259A91', '#1F9D6C', '#C8921E', '#D2491F',
-    '#9A5DB8', '#C2588A', '#259A91', '#D07A2A', '#1F9D6C',
-    '#4A62E0', '#9A5DB8',
+    'var(--chart-cobalt)', 'var(--chart-teal)', 'var(--chart-gain)', 'var(--chart-ochre)', 'var(--chart-loss)',
+    'var(--chart-plum)', 'var(--chart-pink)', 'var(--chart-teal)', 'var(--chart-orange)', 'var(--chart-gain)',
+    'var(--chart-cobalt)', 'var(--chart-plum)',
 ];
 
 function isUnknown(v: unknown): boolean {
@@ -65,15 +65,15 @@ function TreemapCell(props: any) {
                 width={width}
                 height={height}
                 rx={3}
-                style={{ fill: fill || '#4A62E0', stroke: 'var(--background)', strokeWidth: 2, cursor: 'pointer' }}
+                style={{ fill: fill || 'var(--chart-cobalt)', stroke: 'var(--background)', strokeWidth: 2, cursor: 'pointer' }}
             />
             {showLabel && (
-                <text x={x + 6} y={y + 16} fill="#fff" fontSize={11} fontWeight={700} className="pointer-events-none">
+                <text x={x + 6} y={y + 16} fill="var(--chart-tile-ink)" fontSize={11} fontWeight={700} className="pointer-events-none">
                     {name}
                 </text>
             )}
             {showPct && (
-                <text x={x + 6} y={y + 30} fill="rgba(255,255,255,0.8)" fontSize={10} className="pointer-events-none tabular-nums">
+                <text x={x + 6} y={y + 30} fill="var(--chart-tile-ink)" fillOpacity={0.8} fontSize={10} className="pointer-events-none tabular-nums">
                     {pct.toFixed(1)}%
                 </text>
             )}

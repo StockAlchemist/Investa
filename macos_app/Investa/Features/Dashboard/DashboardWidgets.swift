@@ -375,10 +375,7 @@ struct PortfolioHeroCard: View {
 
     private var valueText: some View {
         Text(Fmt.currency(metrics?.marketValue, code: currency))
-            // The interface sans with tabular digits, not the display serif:
-            // a condensed serif "1" is barely wider than the comma beside it.
-            .appFont(.system(size: compact ? 38 : 48, weight: .semibold))
-            .monospacedDigit()
+            .appFont(.heroFigure(size: compact ? 38 : 48))
             .minimumScaleFactor(0.5).lineLimit(1)
     }
 
@@ -909,11 +906,11 @@ struct DonutSlice: Identifiable {
 
 /// Palette matching the web PortfolioDonut COLORS (last = slate for "Other").
 private let donutPalette: [Color] = [
-    Color(hex: 0x259A91), Color(hex: 0x7C93E8), Color(hex: 0x4A62E0), Color(hex: 0x4A62E0),
-    Color(hex: 0x9A5DB8), Color(hex: 0x9A5DB8), Color(hex: 0xC2588A), Color(hex: 0xD2491F),
-    Color(hex: 0xC8921E), Color(hex: 0x1F9D6C), Color(hex: 0x259A91),
+    Color.chartTeal, Color.chartPeriwinkle, Color.chartCobalt, Color.chartCobalt,
+    Color.chartPlum, Color.chartPlum, Color.chartPink, Color.chartLoss,
+    Color.chartOchre, Color.chartGain, Color.chartTeal,
 ]
-private let otherColor = Color(hex: 0x8E9099)
+private let otherColor = Color.chartGraphite
 
 /// Group holdings into donut slices by a key, with a 2% "Other" bucket.
 private func donutSlices(_ holdings: [Holding], currency: String, by keyFor: (Holding) -> String) -> [DonutSlice] {
@@ -1576,7 +1573,7 @@ struct ProjectedIncomeCard: View {
                 }
                 .chartHoverTooltip(income.map(\.month)) { i in
                     ChartTooltipContent(title: income[i].month,
-                                        rows: [ChartTooltipRow(color: .accentColor, label: "Income",
+                                        rows: [ChartTooltipRow(color: .brand, label: "Income",
                                                                value: Fmt.number(income[i].value, fractionDigits: 0))])
                 }
                 .frame(height: 200)

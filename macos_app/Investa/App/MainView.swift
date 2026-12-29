@@ -126,6 +126,7 @@ struct MainView: View {
                 Section("Portfolio") { ForEach(AppSection.group1) { row($0) } }
                 Section("Research") { ForEach(AppSection.group2) { row($0) } }
             }
+            .vaultSidebarGround()
             .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
             .safeAreaInset(edge: .bottom) { footer }
         } detail: {

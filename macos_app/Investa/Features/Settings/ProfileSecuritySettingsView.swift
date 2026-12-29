@@ -104,7 +104,7 @@ struct ProfileSecuritySettingsView: View {
                             Button("Save") {
                                 saveAlias()
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.prominent)
                             .tint(Color.brand)
                             .disabled(alias == user.alias || isSavingAlias)
                         }
@@ -175,7 +175,7 @@ struct ProfileSecuritySettingsView: View {
                 .fontWeight(.semibold)
                 .padding(.vertical, 4)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.prominent)
             .tint(.down)
         }
         .padding(.top, 4)

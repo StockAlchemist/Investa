@@ -250,7 +250,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .symbols: return "Map portfolio symbols to Yahoo Finance tickers and manage excluded symbols."
         case .overrides: return "Manually override price, sector, asset type, and metadata for specific symbols."
         case .advanced: return "Benchmark comparisons, IBKR Flex Query sync, external API keys, and cache."
-        case .appearance: return "Light, dark, or follow the device theme."
+        case .appearance: return "Light, dark, Vault, or follow the device theme."
         case .account: return "Manage user profile, login credentials, and session security."
         }
     }

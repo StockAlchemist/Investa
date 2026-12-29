@@ -193,14 +193,14 @@ private struct IndexCard: View {
     /// Brand color per index — mirrors the web `getIndexStyle`.
     static func indexColor(_ name: String) -> Color {
         let n = name.lowercased()
-        if n.contains("nasdaq") { return Color(hex: 0x9A5DB8) }
-        if n.contains("s&p") || n.contains("500") { return Color(hex: 0x259A91) }
-        if n.contains("dow") || n.contains("jones") { return Color(hex: 0xC8921E) }
-        if n.contains("russell") { return Color(hex: 0xD07A2A) }
-        if n.contains("ftse") { return Color(hex: 0x4A62E0) }
-        if n.contains("nikkei") || n.contains("japan") { return Color(hex: 0xC2588A) }
-        if n.contains("dax") || n.contains("germany") { return Color(hex: 0x259A91) }
-        return Color(hex: 0x1F9D6C)
+        if n.contains("nasdaq") { return Color.chartPlum }
+        if n.contains("s&p") || n.contains("500") { return Color.chartTeal }
+        if n.contains("dow") || n.contains("jones") { return Color.chartOchre }
+        if n.contains("russell") { return Color.chartOrange }
+        if n.contains("ftse") { return Color.chartCobalt }
+        if n.contains("nikkei") || n.contains("japan") { return Color.chartPink }
+        if n.contains("dax") || n.contains("germany") { return Color.chartTeal }
+        return Color.chartGain
     }
 
     private var priceText: String {

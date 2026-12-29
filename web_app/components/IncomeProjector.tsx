@@ -18,8 +18,8 @@ interface IncomeProjectorProps {
 export function IncomeProjector({ data, isLoading, currency }: IncomeProjectorProps) {
     // Generate unique colors for each symbol dynamically
     const colors = [
-        "#259A91", "#4A62E0", "#9A5DB8", "#C2588A", "#D2491F",
-        "#C8921E", "#1F9D6C", "#4A62E0", "#259A91", "#D07A2A"
+        "var(--chart-teal)", "var(--chart-cobalt)", "var(--chart-plum)", "var(--chart-pink)", "var(--chart-loss)",
+        "var(--chart-ochre)", "var(--chart-gain)", "var(--chart-cobalt)", "var(--chart-teal)", "var(--chart-orange)"
     ];
 
     // Memoize keys to prevent re-renders and ensure consistent order

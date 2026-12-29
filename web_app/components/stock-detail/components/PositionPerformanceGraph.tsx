@@ -56,9 +56,9 @@ export function formatPositionAxisDate(date: string, period: string): string {
 }
 
 const BENCHMARK_OPTIONS = [
-    { name: 'S&P 500', color: '#C8921E' },
-    { name: 'NASDAQ', color: '#9A5DB8' },
-    { name: 'Dow Jones', color: '#7C93E8' },
+    { name: 'S&P 500', color: 'var(--chart-ochre)' },
+    { name: 'NASDAQ', color: 'var(--chart-plum)' },
+    { name: 'Dow Jones', color: 'var(--chart-periwinkle)' },
 ] as const;
 
 interface TooltipPayloadItem {
@@ -452,8 +452,8 @@ export const PositionPerformanceGraph: React.FC<PositionPerformanceGraphProps> =
                             <AreaChart data={historyData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                                 <defs>
                                     <linearGradient id="posValueGradient" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="5%" stopColor="#4A62E0" stopOpacity={0.4} />
-                                        <stop offset="95%" stopColor="#4A62E0" stopOpacity={0.0} />
+                                        <stop offset="5%" stopColor="var(--chart-cobalt)" stopOpacity={0.4} />
+                                        <stop offset="95%" stopColor="var(--chart-cobalt)" stopOpacity={0.0} />
                                     </linearGradient>
                                 </defs>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.15} />
@@ -482,7 +482,7 @@ export const PositionPerformanceGraph: React.FC<PositionPerformanceGraphProps> =
                                     type="monotone"
                                     dataKey="value"
                                     name="Market Value"
-                                    stroke="#4A62E0"
+                                    stroke="var(--chart-cobalt)"
                                     strokeWidth={2.2}
                                     fillOpacity={1}
                                     fill="url(#posValueGradient)"
@@ -491,7 +491,7 @@ export const PositionPerformanceGraph: React.FC<PositionPerformanceGraphProps> =
                                     type="monotone"
                                     dataKey="cost_basis"
                                     name="Cost Basis"
-                                    stroke="#8E9099"
+                                    stroke="var(--chart-graphite)"
                                     strokeWidth={1.5}
                                     strokeDasharray="4 4"
                                     dot={false}
@@ -503,12 +503,12 @@ export const PositionPerformanceGraph: React.FC<PositionPerformanceGraphProps> =
                                     <linearGradient id="posReturnGradient" x1="0" y1="0" x2="0" y2="1">
                                         <stop
                                             offset="5%"
-                                            stopColor={isOverallPositive ? '#1F9D6C' : '#D2491F'}
+                                            stopColor={isOverallPositive ? 'var(--chart-gain)' : 'var(--chart-loss)'}
                                             stopOpacity={0.35}
                                         />
                                         <stop
                                             offset="95%"
-                                            stopColor={isOverallPositive ? '#1F9D6C' : '#D2491F'}
+                                            stopColor={isOverallPositive ? 'var(--chart-gain)' : 'var(--chart-loss)'}
                                             stopOpacity={0.0}
                                         />
                                     </linearGradient>
@@ -538,14 +538,14 @@ export const PositionPerformanceGraph: React.FC<PositionPerformanceGraphProps> =
                                     type="monotone"
                                     dataKey="return_pct"
                                     name="Position Return"
-                                    stroke={isOverallPositive ? '#1F9D6C' : '#D2491F'}
+                                    stroke={isOverallPositive ? 'var(--chart-gain)' : 'var(--chart-loss)'}
                                     strokeWidth={2.2}
                                     fillOpacity={1}
                                     fill="url(#posReturnGradient)"
                                 />
                                 {selectedBenchmarks.map((bmName) => {
                                     const bmOpt = BENCHMARK_OPTIONS.find((b) => b.name === bmName);
-                                    const col = bmOpt ? bmOpt.color : '#C8921E';
+                                    const col = bmOpt ? bmOpt.color : 'var(--chart-ochre)';
                                     return (
                                         <Line
                                             key={bmName}

@@ -40,11 +40,10 @@ export function defaultRange(periodType: StatementPeriod): StatementRange {
 
 /**
  * The first four slots of the validated categorical palette, stepped for each
- * surface. The light steps sit below 3:1 on the light surface, so the statement
+ * theme in globals.css and vault.css. The light steps sit below 3:1 on the light surface, so the statement
  * table under the chart carries the relief.
  */
-export const SERIES_COLORS_LIGHT = ['#2E46C8', '#C8921E', '#1C8C84', '#8B4FA6'];
-export const SERIES_COLORS_DARK = ['#8FA3FF', '#F1BC55', '#4FB0A8', '#B17FCB'];
+export const SERIES_COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)'];
 
 /**
  * Two measures whose magnitudes differ by more than this get their own chart

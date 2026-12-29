@@ -138,7 +138,7 @@ struct ScreenerResultsView: View {
             HStack {
                 TextField("Search…", text: $search).textFieldStyle(.roundedBorder)
                 Button { showFilters.toggle() } label: { Image(systemName: "slider.horizontal.3") }
-                    .buttonStyle(.bordered).tint(showFilters ? .accentColor : nil)
+                    .buttonStyle(.bordered).tint(showFilters ? .brand : nil)
             }
         }
         #else
@@ -148,7 +148,7 @@ struct ScreenerResultsView: View {
             Spacer()
             TextField("Search…", text: $search).textFieldStyle(.roundedBorder).frame(width: 160)
             Button { showFilters.toggle() } label: { Image(systemName: "slider.horizontal.3") }
-                .buttonStyle(.bordered).tint(showFilters ? .accentColor : nil)
+                .buttonStyle(.bordered).tint(showFilters ? .brand : nil)
         }
         #endif
     }
@@ -243,7 +243,7 @@ struct ScreenerResultsView: View {
                 Text(label).appFont(.caption2.weight(.semibold))
                 if sortKey == key { Image(systemName: sortAsc ? "chevron.up" : "chevron.down").appFont(.system(size: 9)) }
             }
-            .foregroundStyle(sortKey == key ? Color.accentColor : .secondary)
+            .foregroundStyle(sortKey == key ? Color.brand : .secondary)
         }
         .buttonStyle(.plain)
     }

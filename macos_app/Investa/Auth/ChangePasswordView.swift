@@ -21,7 +21,7 @@ struct ChangePasswordView: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                 Button("Change") { submit() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.prominent)
                     .disabled(isSaving || !isValid)
             }
         }
