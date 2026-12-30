@@ -1,12 +1,24 @@
 import SwiftUI
 
-/// Light / Dark / System, stored locally.
+/// System, Light, Dark and the two Vault themes, stored locally.
 ///
-/// The pair of `@AppStorage` keys is the app-wide appearance state read by
+/// The first two `@AppStorage` keys are the app-wide appearance state read by
 /// `MainView.preferredColorScheme`: `appearanceSet == false` means "follow the
-/// system", and only once the user picks a side does `forceDark` decide it.
+/// system", and only once the user picks a side does `forceDark` decide it. `investa.palette` says which
+/// design is drawn (`Palette`); System and the plain pair are Ledger.
 enum AppearanceChoice: String, CaseIterable, Identifiable {
-    case system, light, dark
+    case system, light, dark, vaultLight, vaultDark
+
+    init(appearanceSet: Bool, forceDark: Bool, palette: Palette) {
+        guard appearanceSet else { self = .system; return }
+        switch palette {
+        case .ledger: self = forceDark ? .dark : .light
+        case .vault: self = forceDark ? .vaultDark : .vaultLight
+        }
+    }
+
+    var isDark: Bool { self == .dark || self == .vaultDark }
+    var palette: Palette { self == .vaultLight || self == .vaultDark ? .vault : .ledger }
 
     var id: String { rawValue }
 
@@ -15,6 +27,8 @@ enum AppearanceChoice: String, CaseIterable, Identifiable {
         case .system: return "System"
         case .light: return "Light"
         case .dark: return "Dark"
+        case .vaultLight: return "Vault Light"
+        case .vaultDark: return "Vault Dark"
         }
     }
 
@@ -23,6 +37,8 @@ enum AppearanceChoice: String, CaseIterable, Identifiable {
         case .system: return "circle.lefthalf.filled"
         case .light: return "sun.max"
         case .dark: return "moon"
+        case .vaultLight: return "sun.horizon"
+        case .vaultDark: return "moon.stars"
         }
     }
 
@@ -31,6 +47,8 @@ enum AppearanceChoice: String, CaseIterable, Identifiable {
         case .system: return "Follow the device appearance"
         case .light: return "Always use the light theme"
         case .dark: return "Always use the dark theme"
+        case .vaultLight: return "Networth's light theme: warm paper, green ink and brass"
+        case .vaultDark: return "Networth's dark theme: green-black ground and brass"
         }
     }
 }
@@ -44,11 +62,12 @@ struct AppearanceSettingsView: View {
 
     @AppStorage("investa.forceDark") private var forceDark = false
     @AppStorage("investa.appearanceSet") private var appearanceSet = false
+    @AppStorage(Palette.storageKey) private var storedPalette = Palette.ledger.rawValue
     @Environment(\.colorScheme) private var colorScheme
 
     private var choice: AppearanceChoice {
-        guard appearanceSet else { return .system }
-        return forceDark ? .dark : .light
+        AppearanceChoice(appearanceSet: appearanceSet, forceDark: forceDark,
+                         palette: Palette(rawValue: storedPalette) ?? .ledger)
     }
 
     var body: some View {
@@ -75,7 +94,7 @@ struct AppearanceSettingsView: View {
                 Spacer(minLength: 0)
             }
 
-            Text("Choose the light or dark theme, or follow whatever the device is set to.")
+            Text("Choose a light or dark theme, or follow whatever the device is set to. Vault is the design of the Networth app.")
                 .appFont(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -136,10 +155,8 @@ struct AppearanceSettingsView: View {
     }
 
     private func select(_ option: AppearanceChoice) {
-        switch option {
-        case .system: appearanceSet = false
-        case .light: appearanceSet = true; forceDark = false
-        case .dark: appearanceSet = true; forceDark = true
-        }
+        appearanceSet = option != .system
+        if option != .system { forceDark = option.isDark }
+        storedPalette = option.palette.rawValue
     }
 }

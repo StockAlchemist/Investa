@@ -22,13 +22,13 @@ const PERIODS: { key: PeriodKey; label: string; defaultCount: number }[] = [
 ];
 
 const getBarColor = (name: string, index: number) => {
-    const palette = ["#D2491F", "#259A91", "#C8921E", "#9A5DB8", "#D2491F", "#1F9D6C"];
+    const palette = ["var(--chart-loss)", "var(--chart-teal)", "var(--chart-ochre)", "var(--chart-plum)", "var(--chart-loss)", "var(--chart-gain)"];
     const n = name.toLowerCase();
-    if (n.includes('portfolio')) return "#D2491F";
-    if (n.includes('s&p 500') || n.includes('500')) return "#259A91";
-    if (n.includes('dow')) return "#C8921E";
-    if (n.includes('nasdaq')) return "#9A5DB8";
-    if (n.includes('russell')) return "#D2491F";
+    if (n.includes('portfolio')) return "var(--chart-loss)";
+    if (n.includes('s&p 500') || n.includes('500')) return "var(--chart-teal)";
+    if (n.includes('dow')) return "var(--chart-ochre)";
+    if (n.includes('nasdaq')) return "var(--chart-plum)";
+    if (n.includes('russell')) return "var(--chart-loss)";
     return palette[index % palette.length];
 };
 
@@ -186,7 +186,7 @@ export default function ReturnsChart({ data, currency }: ReturnsChartProps) {
                                     {viewMode === 'value' && displayData.map((entry: { [k: string]: unknown }, i: number) => (
                                         <Cell
                                             key={`cell-${i}`}
-                                            fill={((entry[key] as number) || 0) >= 0 ? '#1F9D6C' : '#D2491F'}
+                                            fill={((entry[key] as number) || 0) >= 0 ? 'var(--chart-gain)' : 'var(--chart-loss)'}
                                         />
                                     ))}
                                 </Bar>

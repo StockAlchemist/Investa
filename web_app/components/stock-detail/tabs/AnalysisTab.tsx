@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useTheme } from 'next-themes';
+import { useIsDark } from '@/lib/theme';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -39,8 +39,7 @@ export const AnalysisTab: React.FC<AnalysisTabProps> = ({ symbol, isOpen }) => {
     // loaded, so a failed fetch hides the panel rather than claiming "none".
     const [history, setHistory] = useState<StockAnalysisHistoryEntry[] | null>(null);
 
-    const { resolvedTheme } = useTheme();
-    const isDarkMode = resolvedTheme === 'dark';
+    const isDarkMode = useIsDark();
 
     useEffect(() => {
         setAnalysis(null);

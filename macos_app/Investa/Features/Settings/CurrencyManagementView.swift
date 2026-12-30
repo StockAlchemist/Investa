@@ -51,7 +51,7 @@ struct CurrencyManagementView: View {
                     Button("Add Currency") {
                         addCurrency()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.prominent)
                     .tint(Color.brand)
                     .disabled(newCurrency.trimmingCharacters(in: .whitespaces).isEmpty)
                 }

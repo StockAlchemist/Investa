@@ -47,7 +47,7 @@ struct LoginView: View {
                         Text(isRegistering ? "Register" : "Login").frame(maxWidth: .infinity)
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prominent)
                 .controlSize(.large)
                 .disabled(!canSubmit)
 
@@ -145,7 +145,7 @@ struct LoginView: View {
                     servers.switchTo(serverURL)
                     showingServerSettings = false
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prominent)
                 .disabled(serverURL.isEmpty)
             }
         }

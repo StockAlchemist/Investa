@@ -182,7 +182,7 @@ struct ScreenerView: View {
                               systemImage: universe == .narrative ? "sparkles" : "arrow.clockwise")
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prominent)
                 .disabled(viewModel.isLoading || (universe == .watchlist && watchlistId.isEmpty))
                 .frame(maxWidth: .infinity)
             }
@@ -225,7 +225,7 @@ struct ScreenerView: View {
                               systemImage: universe == .narrative ? "sparkles" : "arrow.clockwise")
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prominent)
                 .disabled(viewModel.isLoading || (universe == .watchlist && watchlistId.isEmpty))
             }
             #endif

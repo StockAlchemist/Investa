@@ -19,17 +19,17 @@ interface MarketIndicesBoxProps {
 }
 
 const INDEX_COLORS: Record<string, string> = {
-    'S&P 500': '#259A91',
-    'NASDAQ': '#9A5DB8',
-    'Dow Jones': '#C8921E',
-    'Russell 2000': '#1F9D6C',
+    'S&P 500': 'var(--chart-teal)',
+    'NASDAQ': 'var(--chart-plum)',
+    'Dow Jones': 'var(--chart-ochre)',
+    'Russell 2000': 'var(--chart-gain)',
 };
 
 function getColor(name: string): string {
     for (const key of Object.keys(INDEX_COLORS)) {
         if (name.toLowerCase().includes(key.toLowerCase())) return INDEX_COLORS[key];
     }
-    return '#8E9099';
+    return 'var(--chart-graphite)';
 }
 
 export default function MarketIndicesBox({ indices, onClick, isFetching = false }: MarketIndicesBoxProps) {

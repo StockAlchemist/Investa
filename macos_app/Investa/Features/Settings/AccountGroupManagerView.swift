@@ -100,7 +100,7 @@ struct AccountGroupManagerView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prominent)
                 .tint(Color.brand)
             }
         }
@@ -217,7 +217,7 @@ struct AccountGroupManagerView: View {
                 Button(editingGroupName != nil ? "Update Group" : "Save Group") {
                     saveGroup()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prominent)
                 .tint(Color.brand)
                 .disabled(groupNameInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || selectedAccounts.isEmpty)
             }

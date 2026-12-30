@@ -47,30 +47,6 @@ extension Image {
     }
 }
 
-// MARK: - Adaptive color
-
-extension Color {
-    /// Appearance-aware color built from platform dynamic colors (sRGB 0…1).
-    static func adaptive(light: (r: Double, g: Double, b: Double),
-                         dark: (r: Double, g: Double, b: Double)) -> Color {
-        #if canImport(UIKit)
-        return Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: dark.r, green: dark.g, blue: dark.b, alpha: 1)
-                : UIColor(red: light.r, green: light.g, blue: light.b, alpha: 1)
-        })
-        #elseif canImport(AppKit)
-        return Color(NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                ? NSColor(srgbRed: dark.r, green: dark.g, blue: dark.b, alpha: 1)
-                : NSColor(srgbRed: light.r, green: light.g, blue: light.b, alpha: 1)
-        })
-        #else
-        return Color(.sRGB, red: light.r, green: light.g, blue: light.b)
-        #endif
-    }
-}
-
 // MARK: - View helpers
 
 extension View {

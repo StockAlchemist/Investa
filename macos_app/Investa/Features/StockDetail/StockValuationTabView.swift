@@ -218,7 +218,7 @@ struct StockValuationTabView: View {
                     Text("Reset All Defaults")
                 }
                 .appFont(.caption.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.chartTileInk)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(Color.warn, in: Capsule())
@@ -2472,7 +2472,7 @@ private struct ValuationSpectrumSection: View {
                                     Circle().fill(item.tint).frame(width: 6, height: 6)
                                     Text(item.name).appFont(.caption.weight(.medium)).foregroundStyle(.primary)
                                     if item.isRecommended {
-                                        Text("BEST-FIT").appFont(.system(size: 8, weight: .bold)).foregroundStyle(.white)
+                                        Text("BEST-FIT").appFont(.system(size: 8, weight: .bold)).foregroundStyle(Color.chartTileInk)
                                             .padding(.horizontal, 4).padding(.vertical, 1)
                                             .background(Color.brand, in: Capsule())
                                     }

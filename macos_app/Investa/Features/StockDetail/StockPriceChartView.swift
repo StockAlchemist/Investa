@@ -22,7 +22,7 @@ final class StockChartModel: ObservableObject {
     enum EventKind: String { case buy, sell, dividend, earnings
         var color: Color { switch self {
             case .buy: return .brandEmerald; case .sell: return .brandRose
-            case .dividend: return Color(hex: 0xC8921E); case .earnings: return Color(hex: 0x9A5DB8) } }
+            case .dividend: return Color.chartOchre; case .earnings: return Color.chartPlum } }
         var letter: String { switch self { case .buy: return "B"; case .sell: return "S"; case .dividend: return "D"; case .earnings: return "E" } }
     }
     struct ChartEvent: Identifiable { let id = UUID(); let kind: EventKind; let y: Double; var label: String; var gain: Double?; var gainPct: Double? }
@@ -320,9 +320,9 @@ struct StockPriceChartView: View {
     enum ChartViewMode { case price, return_, tradingView }
     private struct Benchmark { let name: String; let key: String; let color: Color }
     private let benchmarks = [
-        Benchmark(name: "S&P 500", key: "^GSPC", color: Color(hex: 0xC8921E)),
-        Benchmark(name: "NASDAQ", key: "^IXIC", color: Color(hex: 0x9A5DB8)),
-        Benchmark(name: "Dow Jones", key: "^DJI", color: Color(hex: 0x7C93E8)),
+        Benchmark(name: "S&P 500", key: "^GSPC", color: Color.chartOchre),
+        Benchmark(name: "NASDAQ", key: "^IXIC", color: Color.chartPlum),
+        Benchmark(name: "Dow Jones", key: "^DJI", color: Color.chartPeriwinkle),
     ]
     private let periods: [(String, String)] = [
         ("1D", "1d"), ("5D", "5d"), ("1M", "1m"), ("3M", "3m"), ("6M", "6m"), ("YTD", "ytd"),
@@ -438,8 +438,8 @@ struct StockPriceChartView: View {
 
     private var movingAverageChips: some View {
         HStack(spacing: 4) {
-            toggleChip("MA50", showSMA50, Color(hex: 0xD07A2A)) { showSMA50.toggle() }
-            toggleChip("MA200", showSMA200, Color(hex: 0x9A5DB8)) { showSMA200.toggle() }
+            toggleChip("MA50", showSMA50, Color.chartOrange) { showSMA50.toggle() }
+            toggleChip("MA200", showSMA200, Color.chartPlum) { showSMA200.toggle() }
         }
     }
 
@@ -506,19 +506,19 @@ struct StockPriceChartView: View {
                 .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 8).padding(.vertical, 4)
                 .background(on ? color : Color.gray.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
-                .foregroundStyle(on ? .white : .secondary)
+                .foregroundStyle(on ? Color.chartTileInk : .secondary)
         }.buttonStyle(.plain)
     }
     private func pill(_ label: String, _ on: Bool, _ color: Color, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Circle().fill(on ? .white : color).frame(width: 7, height: 7)
+                Circle().fill(on ? Color.chartTileInk : color).frame(width: 7, height: 7)
                 Text(label).appFont(.system(size: 11, weight: .bold))
                     .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             }
             .padding(.horizontal, 9).padding(.vertical, 4)
             .background(on ? color : Color.gray.opacity(0.12), in: Capsule())
-            .foregroundStyle(on ? .white : .secondary)
+            .foregroundStyle(on ? Color.chartTileInk : .secondary)
         }.buttonStyle(.plain)
     }
 
@@ -655,30 +655,30 @@ struct StockPriceChartView: View {
             // way down to it — past the plot, past the view's own frame — and
             // stretches this gradient over that whole invisible span.
             AreaMark(x: .value("X", x), yStart: .value("Base", lo), yEnd: .value("Price", p.value))
-                .foregroundStyle(.linearGradient(colors: [Color(hex: 0x4A62E0).opacity(0.3), .clear], startPoint: .top, endPoint: .bottom))
+                .foregroundStyle(.linearGradient(colors: [Color.chartCobalt.opacity(0.3), .clear], startPoint: .top, endPoint: .bottom))
             LineMark(x: .value("X", x), y: .value("Price", p.value))
-                .foregroundStyle(Color(hex: 0x4A62E0)).lineStyle(.init(lineWidth: 2)).interpolationMethod(.monotone)
+                .foregroundStyle(Color.chartCobalt).lineStyle(.init(lineWidth: 2)).interpolationMethod(.monotone)
         }
         if showSMA50 {
             ForEach(pts.filter { $0.sma50 != nil }) { p in
                 let x = xVal(p.date)
                 LineMark(x: .value("X", x), y: .value("SMA50", p.sma50!), series: .value("s", "sma50"))
-                    .foregroundStyle(Color(hex: 0xD07A2A)).lineStyle(.init(lineWidth: 1.5))
+                    .foregroundStyle(Color.chartOrange).lineStyle(.init(lineWidth: 1.5))
             }
         }
         if showSMA200 {
             ForEach(pts.filter { $0.sma200 != nil }) { p in
                 let x = xVal(p.date)
                 LineMark(x: .value("X", x), y: .value("SMA200", p.sma200!), series: .value("s", "sma200"))
-                    .foregroundStyle(Color(hex: 0x9A5DB8)).lineStyle(.init(lineWidth: 1.5))
+                    .foregroundStyle(Color.chartPlum).lineStyle(.init(lineWidth: 1.5))
             }
         }
         if let a = avgCost, a > 0 {
             RuleMark(y: .value("Avg Cost", a))
-                .foregroundStyle(Color(hex: 0x6A6C74)).lineStyle(.init(lineWidth: 1.5, dash: [5, 5]))
+                .foregroundStyle(Color.chartSlate).lineStyle(.init(lineWidth: 1.5, dash: [5, 5]))
                 .annotation(position: .top, alignment: .trailing) {
                     Text("AVG COST: \(Fmt.currency(a, code: currency))")
-                        .appFont(.system(size: 11, weight: .bold)).foregroundStyle(Color(hex: 0x6A6C74))
+                        .appFont(.system(size: 11, weight: .bold)).foregroundStyle(Color.chartSlate)
                 }
         }
         ForEach(eventMarks) { m in
@@ -686,7 +686,7 @@ struct StockPriceChartView: View {
             PointMark(x: .value("X", x), y: .value("y", m.y))
                 .symbolSize(150).foregroundStyle(m.kind.color)
                 .annotation(position: .overlay) {
-                    Text(m.kind.letter).appFont(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                    Text(m.kind.letter).appFont(.system(size: 10, weight: .bold)).foregroundStyle(Color.chartTileInk)
                 }
         }
     }
@@ -745,12 +745,12 @@ struct StockPriceChartView: View {
         let tf = MarketTime.formatter(intraday ? "EEE, dd MMM h:mm a" : "EEE, dd MMM yyyy",
                                       timeZone: intraday ? MarketTime.defaultZone : MarketTime.utc)
         var rows: [ChartTooltipRow] = []
-        rows.append(ChartTooltipRow(color: Color(hex: 0x4A62E0), label: symbol,
+        rows.append(ChartTooltipRow(color: Color.chartCobalt, label: symbol,
                                     value: view == .price ? Fmt.currency(p.value, code: currency)
                                                           : String(format: "%.2f%%", p.returnPct)))
         rows.append(ChartTooltipRow(label: "Volume", value: formatVolume(p.volume)))
-        if view == .price, showSMA50, let s = p.sma50 { rows.append(ChartTooltipRow(color: Color(hex: 0xD07A2A), label: "SMA 50", value: Fmt.currency(s, code: currency))) }
-        if view == .price, showSMA200, let s = p.sma200 { rows.append(ChartTooltipRow(color: Color(hex: 0x9A5DB8), label: "SMA 200", value: Fmt.currency(s, code: currency))) }
+        if view == .price, showSMA50, let s = p.sma50 { rows.append(ChartTooltipRow(color: Color.chartOrange, label: "SMA 50", value: Fmt.currency(s, code: currency))) }
+        if view == .price, showSMA200, let s = p.sma200 { rows.append(ChartTooltipRow(color: Color.chartPlum, label: "SMA 200", value: Fmt.currency(s, code: currency))) }
         if view == .price {
             for e in p.events {
                 var v = e.label

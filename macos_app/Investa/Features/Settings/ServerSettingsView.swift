@@ -198,7 +198,7 @@ struct ServerSettingsView: View {
             let name = store.activeServer?.name ?? store.activeURL
             ToastManager.shared.show(message: "Connected to \(name)", style: .success)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.prominent)
         .disabled(serverURL.trimmingCharacters(in: .whitespaces).isEmpty)
     }
 

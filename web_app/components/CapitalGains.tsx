@@ -189,8 +189,8 @@ export default function CapitalGains({ data, currency, isLoading, visibleSection
                                     const isFaded = selectedYear != null && !isSelected;
                                     let fill: string;
                                     if (isFaded) fill = 'var(--glass-hover)';
-                                    else if (positive) fill = isSelected ? '#1F9D6C' : '#1F9D6C';
-                                    else fill = isSelected ? '#D2491F' : '#D2491F';
+                                    else if (positive) fill = isSelected ? 'var(--chart-gain)' : 'var(--chart-gain)';
+                                    else fill = isSelected ? 'var(--chart-loss)' : 'var(--chart-loss)';
                                     return <Cell key={`cell-${index}`} fill={fill} />;
                                 })}
                             </Bar>
@@ -425,7 +425,7 @@ export default function CapitalGains({ data, currency, isLoading, visibleSection
                     <div className="flex justify-center gap-4 p-4">
                         <button
                             onClick={handleShowMore}
-                            className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-[#1C8C84] transition-colors text-sm font-medium"
+                            className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary-hover transition-colors text-sm font-medium"
                         >
                             Show More
                         </button>

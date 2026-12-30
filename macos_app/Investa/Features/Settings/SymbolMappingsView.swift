@@ -105,7 +105,7 @@ struct SymbolMappingsView: View {
                     .fontWeight(.semibold)
                     .padding(.vertical, 4)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prominent)
                 .disabled(mapFrom.trimmingCharacters(in: .whitespaces).isEmpty || mapTo.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }

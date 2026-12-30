@@ -45,6 +45,8 @@ struct AppFont: Equatable {
         case fixed(CGFloat)
         /// Ledger's display serif at a fixed point size — see `display(size:)`.
         case display(CGFloat)
+        /// The one leading figure of a screen — see `heroFigure(size:)`.
+        case heroFigure(CGFloat)
     }
 
     fileprivate var base: Base
@@ -83,6 +85,13 @@ extension AppFont {
         AppFont(base: .display(size))
     }
 
+    /// The screen's one leading figure. Ledger sets it in SF Pro semibold: its
+    /// display serif is condensed, and a "1" reads as a comma. Vault sets it in
+    /// New York, whose figures are full width.
+    static func heroFigure(size: CGFloat) -> AppFont {
+        AppFont(base: .heroFigure(size), isMonospacedDigit: true)
+    }
+
     /// Text-style system font, e.g. `.system(.body, design: .monospaced)`.
     static func system(_ style: Font.TextStyle, design: Font.Design? = nil,
                        weight: Font.Weight? = nil) -> AppFont {
@@ -115,7 +124,7 @@ extension AppFont {
     /// style stays a text style, so it keeps its extra leading and (on iOS) its
     /// Dynamic Type response. Only a scaled window trades those for an explicit
     /// point size, which is the only way to multiply a size on macOS.
-    func resolved(scale: CGFloat) -> Font {
+    func resolved(scale: CGFloat, palette: Palette = .ledger) -> Font {
         var font: Font
         switch base {
         case .style(let style):
@@ -130,11 +139,16 @@ extension AppFont {
             font = .system(size: size * scale, weight: .regular, design: design ?? .default)
         case .display(let size):
             // Relative to .largeTitle so iOS Dynamic Type still moves it.
-            font = BundledFonts.isDisplayAvailable
+            // Vault's display face is New York.
+            font = palette == .ledger && BundledFonts.isDisplayAvailable
                 ? .custom(BundledFonts.displayPostScriptName, size: size * scale, relativeTo: .largeTitle)
                 : .system(size: size * scale, weight: .regular, design: .serif)
             if isMonospacedDigit { font = font.monospacedDigit() }
             return font
+        case .heroFigure(let size):
+            font = palette == .vault
+                ? .system(size: size * scale, weight: .regular, design: .serif)
+                : .system(size: size * scale, weight: .semibold)
         }
         if let weight { font = font.weight(weight) }
         if isItalic { font = font.italic() }
@@ -279,10 +293,11 @@ extension EnvironmentValues {
 
 private struct AppFontModifier: ViewModifier {
     @Environment(\.appFontScale) private var scale
+    @Environment(\.palette) private var palette
     let font: AppFont
 
     func body(content: Content) -> some View {
-        content.font(font.resolved(scale: scale))
+        content.font(font.resolved(scale: scale, palette: palette))
     }
 }
 

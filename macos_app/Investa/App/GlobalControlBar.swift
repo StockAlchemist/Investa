@@ -86,7 +86,7 @@ struct GlobalControlBar<Trailing: View>: View {
     }
 
     private var sectionTitle: some View {
-        // Instrument Serif, as the web header's `page-title`.
+        // The palette's display serif, as the web header's `page-title`.
         Text(section.rawValue)
             .appFont(.display(size: 26))
             .lineLimit(1)

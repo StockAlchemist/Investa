@@ -183,18 +183,18 @@ export default function Dividend({
                     <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={dividendsByYear} margin={{ top: 24, right: 30, left: 20, bottom: 5 }}>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.1)" />
-                            <XAxis dataKey="year" tick={{ fontSize: 12, fill: '#6A6C74' }} axisLine={{ stroke: 'rgba(255,255,255,0.1)' }} />
+                            <XAxis dataKey="year" tick={{ fontSize: 12, fill: 'var(--chart-slate)' }} axisLine={{ stroke: 'rgba(255,255,255,0.1)' }} />
                             <YAxis
                                 tickFormatter={(val) => formatCompactNumber(val, currency)}
-                                tick={{ fill: '#6A6C74', fontSize: 12 }}
+                                tick={{ fill: 'var(--chart-slate)', fontSize: 12 }}
                                 axisLine={{ stroke: 'rgba(255,255,255,0.1)' }}
                                 width={35}
                             />
-                            <Bar dataKey="amount" fill="#1F9D6C" name="Dividend Amount" radius={[4, 4, 0, 0]} onClick={handleBarClick} cursor="pointer">
+                            <Bar dataKey="amount" fill="var(--chart-gain)" name="Dividend Amount" radius={[4, 4, 0, 0]} onClick={handleBarClick} cursor="pointer">
                                 {dividendsByYear.map((entry, index) => {
                                     const isSelected = selectedYear === entry.year;
                                     const isFaded = selectedYear != null && !isSelected;
-                                    const fill = isFaded ? 'var(--glass-hover)' : (isSelected ? '#1F9D6C' : '#1F9D6C');
+                                    const fill = isFaded ? 'var(--glass-hover)' : (isSelected ? 'var(--chart-gain)' : 'var(--chart-gain)');
                                     return <Cell key={`cell-${index}`} fill={fill} cursor="pointer" />;
                                 })}
                                 <LabelList
@@ -208,7 +208,7 @@ export default function Dividend({
                                             <text
                                                 x={x + width / 2}
                                                 y={y - 8}
-                                                fill={isGain ? '#1F9D6C' : '#D2491F'}
+                                                fill={isGain ? 'var(--chart-gain)' : 'var(--chart-loss)'}
                                                 textAnchor="middle"
                                                 fontSize={10}
                                                 fontWeight={700}
@@ -402,7 +402,7 @@ export default function Dividend({
                     <div className="flex justify-center gap-4 p-4">
                         <button
                             onClick={handleShowMore}
-                            className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-[#1C8C84] transition-colors text-sm font-medium"
+                            className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary-hover transition-colors text-sm font-medium"
                         >
                             Show More
                         </button>

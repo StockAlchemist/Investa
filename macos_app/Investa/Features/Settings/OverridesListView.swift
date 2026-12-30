@@ -79,7 +79,7 @@ struct OverridesListView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prominent)
                 .tint(.up)
             }
             .padding(.horizontal, embedded ? 0 : 16)
@@ -253,7 +253,7 @@ struct OverridesListView: View {
                     Label("Add First Override", systemImage: "plus")
                         .fontWeight(.semibold)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prominent)
                 .tint(.up)
                 .padding(.top, 8)
             }

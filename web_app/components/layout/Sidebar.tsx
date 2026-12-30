@@ -64,7 +64,7 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        'relative hidden md:flex flex-col h-screen border-r border-border bg-background shrink-0 transition-[width] duration-300 ease-in-out overflow-visible',
+        'app-sidebar relative hidden md:flex flex-col h-screen border-r border-border bg-background shrink-0 transition-[width] duration-300 ease-in-out overflow-visible',
         collapsed ? 'w-14' : 'w-[232px]',
       )}
     >

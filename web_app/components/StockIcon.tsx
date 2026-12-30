@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- renders small dynamic stock/exchange favicon URLs; next/image gives no benefit here and would require remote-domain allowlisting */
 
 import React, { useState, useEffect } from 'react';
-import { useTheme } from 'next-themes';
+import { useIsDark } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { fundIssuerLogo, isTalisFund } from '@/lib/fund_house';
 
@@ -17,7 +17,7 @@ interface StockIconProps {
 export default function StockIcon({ symbol, size = 24, className, domain }: StockIconProps) {
     const [error, setError] = useState(false);
     const [sourceIndex, setSourceIndex] = useState(0);
-    const { resolvedTheme } = useTheme();
+    const isDarkTheme = useIsDark();
     const [mounted, setMounted] = useState(false);
 
     useEffect(() => {
@@ -40,7 +40,7 @@ export default function StockIcon({ symbol, size = 24, className, domain }: Stoc
             <div
                 className={cn(
                     "overflow-hidden rounded-full flex items-center justify-center",
-                    mounted && resolvedTheme === 'dark' ? "bg-zinc-800" : "bg-zinc-100",
+                    mounted && isDarkTheme ? "bg-zinc-800" : "bg-zinc-100",
                     className
                 )}
                 style={{ width: effectiveSize, height: effectiveSize }}
@@ -83,7 +83,7 @@ export default function StockIcon({ symbol, size = 24, className, domain }: Stoc
             <div
                 className={cn(
                     "overflow-hidden rounded-full flex items-center justify-center",
-                    mounted && resolvedTheme === 'dark' ? "bg-zinc-800" : "bg-zinc-100",
+                    mounted && isDarkTheme ? "bg-zinc-800" : "bg-zinc-100",
                     className
                 )}
                 style={{ width: effectiveSize, height: effectiveSize }}
@@ -197,7 +197,7 @@ export default function StockIcon({ symbol, size = 24, className, domain }: Stoc
             <div
                 className={cn(
                     "overflow-hidden rounded-full flex items-center justify-center shrink-0",
-                    mounted && resolvedTheme === 'dark' ? "bg-zinc-800" : "bg-zinc-100",
+                    mounted && isDarkTheme ? "bg-zinc-800" : "bg-zinc-100",
                     className
                 )}
                 style={{ width: effectiveSize, height: effectiveSize }}
@@ -235,7 +235,7 @@ export default function StockIcon({ symbol, size = 24, className, domain }: Stoc
 
     // Manual overrides for specific symbols to use local images
     const localOverrides: Record<string, string> = {
-        'ABBV': (mounted && resolvedTheme === 'dark') ? 'abbv-dark.png' : 'abbv.png',
+        'ABBV': (mounted && isDarkTheme) ? 'abbv-dark.png' : 'abbv.png',
         'ACGL': 'acgl.png',
         'ADI': 'adi.png',
         'ADSK': 'adsk.png',
@@ -247,7 +247,7 @@ export default function StockIcon({ symbol, size = 24, className, domain }: Stoc
         'ANET': 'anet.png',
         'APO': 'apo.png',
         'APP': 'app.png',
-        'AAPL': (mounted && resolvedTheme === 'dark') ? 'aapl-dark.png' : 'aapl.png',
+        'AAPL': (mounted && isDarkTheme) ? 'aapl-dark.png' : 'aapl.png',
         'APH': 'aph.png',
         'APTV': 'aptv.png',
         'ARE': 'are.png',
@@ -289,7 +289,7 @@ export default function StockIcon({ symbol, size = 24, className, domain }: Stoc
         'REGN': 'regn.png',
         'SLB': 'slb.png',
         'SNDK': 'sndk.png',
-        'SPGI': (mounted && resolvedTheme === 'dark') ? 'spgi-logo-dark.png' : 'spgi-logo.png',
+        'SPGI': (mounted && isDarkTheme) ? 'spgi-logo-dark.png' : 'spgi-logo.png',
         'STT': 'stt.png',
         'SW': 'sw.png',
         'UBER': 'uber.png',
@@ -359,10 +359,10 @@ export default function StockIcon({ symbol, size = 24, className, domain }: Stoc
         );
     }
 
-    const isDarkIcon = ['SPGI'].includes(symbol) && mounted && resolvedTheme === 'dark';
+    const isDarkIcon = ['SPGI'].includes(symbol) && mounted && isDarkTheme;
 
     // Some icons are white/transparent and need a dark background even in light mode
-    const isDark = mounted && resolvedTheme === 'dark';
+    const isDark = mounted && isDarkTheme;
     const forcedDarkBackgrounds = ['CBOE', 'SLB', 'UBER', 'ULTA', 'WSM', 'WYNN', 'NKE', 'ORCL', 'DOCU', 'DTM'];
     const needsDarkBg = forcedDarkBackgrounds.includes(symbol);
 

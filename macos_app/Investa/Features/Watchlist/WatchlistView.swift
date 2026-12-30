@@ -272,7 +272,7 @@ struct WatchlistView: View {
                 let note = newNote; newSymbol = ""; newNote = ""
                 Task { await viewModel.add(symbol: sym, note: note, currency: cur) }
             } label: { Label("Add to List", systemImage: "plus") }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prominent)
                 .disabled(newSymbol.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         .padding(12).background(.background.tertiary, in: RoundedRectangle(cornerRadius: 10))
@@ -292,7 +292,7 @@ struct WatchlistView: View {
                 let note = newNote; newSymbol = ""; newNote = ""
                 Task { await viewModel.add(symbol: sym, note: note, currency: cur) }
             } label: { Label("Add to List", systemImage: "plus") }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prominent)
                 .disabled(newSymbol.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         .padding(12).background(.background.tertiary, in: RoundedRectangle(cornerRadius: 10))
@@ -404,7 +404,7 @@ struct WatchlistView: View {
             HStack(spacing: 2) {
                 Text(label).appFont(.caption2.weight(.semibold))
                 if sortKey == key { Image(systemName: sortAsc ? "arrow.up" : "arrow.down").appFont(.system(size: 9)) }
-            }.foregroundStyle(sortKey == key ? Color.accentColor : .secondary)
+            }.foregroundStyle(sortKey == key ? Color.brand : .secondary)
         }
         .buttonStyle(.plain)
         .gridColumnAlignment(align == .leading ? .leading : .trailing)

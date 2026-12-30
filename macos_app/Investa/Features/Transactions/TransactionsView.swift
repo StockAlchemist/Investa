@@ -297,7 +297,7 @@ struct TransactionsView: View {
         #if os(iOS)
         HStack(spacing: 12) {
             Button { showingAdd = true } label: { Image(systemName: "plus") }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prominent)
             importControl
             Button { Task { await viewModel.syncIbkr() } } label: {
                 if viewModel.isSyncingIbkr {
@@ -312,7 +312,7 @@ struct TransactionsView: View {
             Button { showFilters.toggle(); if !showFilters { resetFilters() } } label: {
                 Image(systemName: "line.3.horizontal.decrease.circle")
             }
-            .buttonStyle(.bordered).tint(showFilters ? .accentColor : nil)
+            .buttonStyle(.bordered).tint(showFilters ? .brand : nil)
             Button { exportCSV() } label: { Image(systemName: "square.and.arrow.up") }
                 .buttonStyle(.bordered)
             if !selection.isEmpty {
@@ -324,7 +324,7 @@ struct TransactionsView: View {
         #else
         HStack {
             Button { showingAdd = true } label: { Label("Add", systemImage: "plus") }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prominent)
             importControl
             Button { Task { await viewModel.syncIbkr() } } label: {
                 if viewModel.isSyncingIbkr {
@@ -347,7 +347,7 @@ struct TransactionsView: View {
             Button { showFilters.toggle(); if !showFilters { resetFilters() } } label: {
                 Label("Filters", systemImage: "line.3.horizontal.decrease.circle")
             }
-            .buttonStyle(.bordered).tint(showFilters ? .accentColor : nil)
+            .buttonStyle(.bordered).tint(showFilters ? .brand : nil)
             Button { exportCSV() } label: { Label("Export", systemImage: "square.and.arrow.up") }
                 .buttonStyle(.bordered)
         }
@@ -627,7 +627,7 @@ struct TransactionsView: View {
                         if ok { closeReview(); reload() }
                     }
                 }
-                .buttonStyle(.borderedProminent).disabled(included.isEmpty || viewModel.isImporting)
+                .buttonStyle(.prominent).disabled(included.isEmpty || viewModel.isImporting)
             }
             .padding(16)
         }
@@ -645,7 +645,7 @@ struct TransactionsView: View {
                 Label("\(viewModel.pendingIbkr.count) pending IBKR", systemImage: "tray.full").appFont(.headline)
                 HStack {
                     Button("Approve All") { Task { await viewModel.approvePending(viewModel.pendingIbkr.compactMap { $0.id }) } }
-                        .buttonStyle(.borderedProminent).tint(.up)
+                        .buttonStyle(.prominent).tint(.up)
                     Button("Reject All", role: .destructive) { Task { await viewModel.rejectPending(viewModel.pendingIbkr.compactMap { $0.id }) } }
                         .buttonStyle(.bordered)
                 }
@@ -690,7 +690,7 @@ struct TransactionsView: View {
                 Label("\(viewModel.pendingIbkr.count) pending IBKR transactions", systemImage: "tray.full").appFont(.headline)
                 Spacer()
                 Button("Approve All") { Task { await viewModel.approvePending(viewModel.pendingIbkr.compactMap { $0.id }) } }
-                    .buttonStyle(.borderedProminent).tint(.up)
+                    .buttonStyle(.prominent).tint(.up)
                 Button("Reject All", role: .destructive) { Task { await viewModel.rejectPending(viewModel.pendingIbkr.compactMap { $0.id }) } }
                     .buttonStyle(.bordered)
             }
@@ -811,8 +811,8 @@ struct TransactionsView: View {
                         Button { datePreset = p } label: {
                             Text(p.label).appFont(.caption.weight(.medium))
                                 .padding(.horizontal, 10).padding(.vertical, 4)
-                                .background(datePreset == p ? Color.accentColor.opacity(0.2) : Color.gray.opacity(0.15), in: Capsule())
-                                .foregroundStyle(datePreset == p ? Color.accentColor : Color.gray)
+                                .background(datePreset == p ? Color.brand.opacity(0.2) : Color.gray.opacity(0.15), in: Capsule())
+                                .foregroundStyle(datePreset == p ? Color.brand : Color.gray)
                         }.buttonStyle(.plain)
                     }
                 }
@@ -831,8 +831,8 @@ struct TransactionsView: View {
                     Button { datePreset = p } label: {
                         Text(p.label).appFont(.caption.weight(.medium))
                             .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(datePreset == p ? Color.accentColor.opacity(0.2) : Color.gray.opacity(0.15), in: Capsule())
-                            .foregroundStyle(datePreset == p ? Color.accentColor : Color.gray)
+                            .background(datePreset == p ? Color.brand.opacity(0.2) : Color.gray.opacity(0.15), in: Capsule())
+                            .foregroundStyle(datePreset == p ? Color.brand : Color.gray)
                     }.buttonStyle(.plain)
                 }
                 if datePreset == .custom {

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Maximize2, Minimize2 } from 'lucide-react';
 import { useTheme } from 'next-themes';
+import { isDarkTheme } from '@/lib/theme';
 import { toTradingViewSymbol } from '../lib/tradingview';
 
 interface TradingViewChartProps {
@@ -61,7 +62,7 @@ export default function TradingViewChart({ symbol, exchange, height = 560 }: Tra
     }, []);
 
     const tvSymbol = toTradingViewSymbol(symbol, exchange);
-    const theme = resolvedTheme === 'dark' ? 'dark' : 'light';
+    const theme = isDarkTheme(resolvedTheme) ? 'dark' : 'light';
 
     useEffect(() => {
         const container = containerRef.current;

@@ -50,9 +50,9 @@ struct PositionHistoryChartView: View {
     }
 
     private let benchmarks = [
-        Benchmark(name: "S&P 500", color: Color(hex: 0xC8921E)),
-        Benchmark(name: "NASDAQ", color: Color(hex: 0x9A5DB8)),
-        Benchmark(name: "Dow Jones", color: Color(hex: 0x7C93E8)),
+        Benchmark(name: "S&P 500", color: Color.chartOchre),
+        Benchmark(name: "NASDAQ", color: Color.chartPlum),
+        Benchmark(name: "Dow Jones", color: Color.chartPeriwinkle),
     ]
 
     private let periods: [(String, String)] = [
@@ -247,7 +247,7 @@ struct PositionHistoryChartView: View {
                             }
                             .padding(.horizontal, 8).padding(.vertical, 3)
                             .background(isSelected ? b.color : Color.gray.opacity(0.12), in: Capsule())
-                            .foregroundStyle(isSelected ? .white : .secondary)
+                            .foregroundStyle(isSelected ? Color.chartTileInk : .secondary)
                         }
                         .buttonStyle(.plain)
                     }
@@ -345,7 +345,7 @@ struct PositionHistoryChartView: View {
                                 y: .value("Cost Basis", p.costBasis),
                                 series: .value("Series", "Cost Basis")
                             )
-                            .foregroundStyle(Color(hex: 0x8E9099))
+                            .foregroundStyle(Color.chartGraphite)
                             .lineStyle(.init(lineWidth: 1.5, dash: [4, 4]))
                             .interpolationMethod(.monotone)
                         }
@@ -451,7 +451,7 @@ struct PositionHistoryChartView: View {
 
         if viewMode == .value {
             rows.append(ChartTooltipRow(color: .brand, label: "Market Value", value: Fmt.currency(p.value, currency: currency)))
-            rows.append(ChartTooltipRow(color: Color(hex: 0x8E9099), label: "Cost Basis", value: Fmt.currency(p.costBasis, currency: currency)))
+            rows.append(ChartTooltipRow(color: Color.chartGraphite, label: "Cost Basis", value: Fmt.currency(p.costBasis, currency: currency)))
             if p.costBasis > 0 {
                 rows.append(ChartTooltipRow(
                     color: p.unrealizedGain >= 0 ? .up : .down,

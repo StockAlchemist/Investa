@@ -31,14 +31,14 @@ interface MarketsTabProps {
 
 function getIndexStyle(name: string): { stroke: string; borderClass: string } {
     const n = name.toLowerCase();
-    if (n.includes('nasdaq'))                            return { stroke: '#9A5DB8', borderClass: 'border-l-violet-500' };
-    if (n.includes('s&p') || n.includes('500'))          return { stroke: '#259A91', borderClass: 'border-l-cyan-500'   };
-    if (n.includes('dow') || n.includes('jones'))        return { stroke: '#C8921E', borderClass: 'border-l-amber-500'  };
-    if (n.includes('russell'))                           return { stroke: '#D07A2A', borderClass: 'border-l-orange-500' };
-    if (n.includes('ftse'))                              return { stroke: '#4A62E0', borderClass: 'border-l-blue-500'   };
-    if (n.includes('nikkei') || n.includes('japan'))     return { stroke: '#C2588A', borderClass: 'border-l-pink-500'   };
-    if (n.includes('dax') || n.includes('germany'))      return { stroke: '#259A91', borderClass: 'border-l-teal-500'   };
-    return                                                      { stroke: '#1F9D6C', borderClass: 'border-l-emerald-500' };
+    if (n.includes('nasdaq'))                            return { stroke: 'var(--chart-plum)', borderClass: 'border-l-violet-500' };
+    if (n.includes('s&p') || n.includes('500'))          return { stroke: 'var(--chart-teal)', borderClass: 'border-l-cyan-500'   };
+    if (n.includes('dow') || n.includes('jones'))        return { stroke: 'var(--chart-ochre)', borderClass: 'border-l-amber-500'  };
+    if (n.includes('russell'))                           return { stroke: 'var(--chart-orange)', borderClass: 'border-l-orange-500' };
+    if (n.includes('ftse'))                              return { stroke: 'var(--chart-cobalt)', borderClass: 'border-l-blue-500'   };
+    if (n.includes('nikkei') || n.includes('japan'))     return { stroke: 'var(--chart-pink)', borderClass: 'border-l-pink-500'   };
+    if (n.includes('dax') || n.includes('germany'))      return { stroke: 'var(--chart-teal)', borderClass: 'border-l-teal-500'   };
+    return                                                      { stroke: 'var(--chart-gain)', borderClass: 'border-l-emerald-500' };
 }
 
 function IndexCard({ index, onClick }: { index: MarketIndex; onClick: () => void }) {

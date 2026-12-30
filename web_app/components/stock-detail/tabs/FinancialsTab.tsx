@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useTheme } from 'next-themes';
 import {
     Receipt,
     Scale,
@@ -18,8 +17,7 @@ import {
     defaultRange,
     periodsInRange,
     pickDefaultMetrics,
-    SERIES_COLORS_DARK,
-    SERIES_COLORS_LIGHT,
+    SERIES_COLORS,
     groupBySharedScale,
     isFiniteNumber,
     periodAxisLabel,
@@ -58,9 +56,7 @@ export const FinancialsTab: React.FC<FinancialsTabProps> = ({ symbol, fundamenta
     const [showAllMetrics, setShowAllMetrics] = useState(false);
     const [finRange, setFinRange] = useState<StatementRange | null>(null);
 
-    const { resolvedTheme } = useTheme();
-    const isDarkMode = resolvedTheme === 'dark';
-    const seriesColors = isDarkMode ? SERIES_COLORS_DARK : SERIES_COLORS_LIGHT;
+    const seriesColors = SERIES_COLORS;
 
     const financialsQuery = useQuery({
         queryKey: ['stock-financials', symbol, finPeriod],

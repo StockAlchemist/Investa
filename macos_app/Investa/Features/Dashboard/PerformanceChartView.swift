@@ -343,7 +343,7 @@ struct PerformanceChartView: View {
                     ForEach(model.series) { item in
                         if view == .value {
                             AreaMark(x: .value("Date", item.date), yStart: .value("Min", domain.lowerBound), yEnd: .value("Value", item.value))
-                                .foregroundStyle(.linearGradient(colors: [Color.accentColor.opacity(0.30), Color.accentColor.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                                .foregroundStyle(.linearGradient(colors: [Color.brand.opacity(0.30), Color.brand.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                         } else if view == .drawdown {
                             AreaMark(x: .value("Date", item.date), y: .value("Value", item.value))
                                 .foregroundStyle(.linearGradient(colors: [Color.down.opacity(0.30), Color.down.opacity(0.02)], startPoint: .top, endPoint: .bottom))
@@ -387,7 +387,7 @@ struct PerformanceChartView: View {
                         let xIdx = dIndices[item.date] ?? 0
                         if view == .value {
                             AreaMark(x: .value("Index", xIdx), yStart: .value("Min", domain.lowerBound), yEnd: .value("Value", item.value))
-                                .foregroundStyle(.linearGradient(colors: [Color.accentColor.opacity(0.30), Color.accentColor.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                                .foregroundStyle(.linearGradient(colors: [Color.brand.opacity(0.30), Color.brand.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                         } else if view == .drawdown {
                             AreaMark(x: .value("Index", xIdx), y: .value("Value", item.value))
                                 .foregroundStyle(.linearGradient(colors: [Color.down.opacity(0.30), Color.down.opacity(0.02)], startPoint: .top, endPoint: .bottom))
@@ -503,7 +503,7 @@ struct PerformanceChartView: View {
     }
 
     private func seriesColor(_ name: String) -> Color {
-        if name == "Portfolio" { return view == .drawdown ? .down : .accentColor }
+        if name == "Portfolio" { return view == .drawdown ? .down : .brand }
         if name == fxSeriesName { return Theme.fx }
         let palette: [Color] = [.brand, .warn, .up, .plum, .plum, .dataTeal]
         if let idx = benchmarks.firstIndex(of: name) { return palette[idx % palette.count] }
@@ -576,12 +576,12 @@ struct PerformanceChartView: View {
     private var seriesColors: [Color] {
         let palette: [Color] = [.brand, .warn, .up, .plum, .plum, .dataTeal]
         switch view {
-        case .value: return [.accentColor]
+        case .value: return [.brand]
         case .drawdown: return [.down]
         case .twr:
             // Order must match series first-appearance in seriesData: Portfolio,
             // benchmarks, then the FX return line.
-            return [.accentColor] + Array(palette.prefix(benchmarks.count)) + (showFX ? [Theme.fx] : [])
+            return [.brand] + Array(palette.prefix(benchmarks.count)) + (showFX ? [Theme.fx] : [])
         }
     }
 }

@@ -65,13 +65,13 @@ enum StatementChartConfig {
     static let sameScaleRatio = 10.0
 
     /// The first four slots of the validated categorical palette, stepped for
-    /// each surface. Same hexes as the web app, so a line item is the same
-    /// colour on every client.
-    static func colors(_ scheme: ColorScheme) -> [Color] {
-        scheme == .dark
-            ? [Color(hex: 0x3987E5), Color(hex: 0xD95926), Color(hex: 0x199E70), Color(hex: 0xC98500)]
-            : [Color(hex: 0x2A78D6), Color(hex: 0xEB6834), Color(hex: 0x1BAF7A), Color(hex: 0xEDA100)]
-    }
+    /// each surface.
+    static let colors: [Color] = [
+        .themed(0x2A78D6, 0x3987E5, vault: (0x826328, 0xD4B27A)),
+        .themed(0xEB6834, 0xD95926, vault: (0x007677, 0x60CDCD)),
+        .themed(0x1BAF7A, 0x199E70, vault: (0x894D84, 0xE09EDA)),
+        .themed(0xEDA100, 0xC98500, vault: (0x626F1E, 0xB4C475)),
+    ]
 }
 
 /// How a period end is named on an axis or a column head. A quarter needs its

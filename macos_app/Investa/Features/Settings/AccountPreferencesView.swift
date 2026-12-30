@@ -83,7 +83,7 @@ struct AccountPreferencesView: View {
                     .fontWeight(.bold)
                     .padding(.vertical, 8)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prominent)
                 .tint(Color.brand)
                 .disabled(isSaving)
                 .padding(.top, 8)
